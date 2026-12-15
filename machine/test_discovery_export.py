@@ -2,7 +2,7 @@
 
 Run with::
 
-    PYTHONPYCACHEPREFIX=/private/tmp/code-calculus-pycache python3 -m unittest machine.test_discovery_export -v
+    python3 -m unittest machine.test_discovery_export -v
 """
 
 import copy

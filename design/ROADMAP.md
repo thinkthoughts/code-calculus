@@ -36,7 +36,7 @@ conditional carry cells, and hand derivations in
 | `C-SKIP` | 6 — `contract-proved` | `m ::= skip`; no premises ([`spec/OPERATIONAL_SEMANTICS.md`](../spec/OPERATIONAL_SEMANTICS.md) §1–§2) | Identity on $Q$, display, and `used`; all carry cells unconditional identity ([`spec/JUDGMENT_LAYER.md`](../spec/JUDGMENT_LAYER.md) §2, §2b, §2d.5, §2h) | §4.6–§4.8, §4.11, §4.13, §4.21–§4.22, §4.37, §4.40 |
 | `C-DIRECT-SUM` | 6 — `contract-proved` | `e ::= e₁ ⊕ e₂`; $Q_A \cap Q_B = \varnothing$, $\mathsf{used}_A \cap \mathsf{used}_B = \varnothing$ (§2) | Disjoint union of $Q$, display, `used` (no mint); exact `min` distance & structural cells; conditional honest merged layout for $r$ (§2d.3, §2d.5) and `OBL-FRAME-LAW` (§4.9) | §4.4, §4.7–§4.9, §4.11, §4.13, §4.21–§4.22, §4.37, §4.39, §4.40 |
 | `C-DELETE-CHECK` | 6 — `contract-proved` | `m ::= delete_r`; `DisplayedGenerator` + `Independent` (§2) | Removes $r$, retires ID in `used`; non-increase upper bound `[proved]`, unpriced exact `unavailable`; conditional full-distance price $d' = \min(d, w_{\mathrm{del}}, w_{\mathrm{exp}})$ (§2a–§2c) | §4.1, §4.5, §4.7–§4.11, §4.13, §4.15–§4.19, §4.21–§4.22, §4.37, §4.39, §4.40 |
-| `C-ADD-CHECK` | 6 — `contract-proved` | `m ::= addStab_r`; $\mathrm{supp}(r) \subseteq Q$ (`W22`), opposite-sector commutation, same-sector independence, H-4 capacity (§2) | Appends $r$ with canonical mint in `used`; nondecrease lower bound `[proved]`, exact `open`; three conditional cells (§2a–§2c): strict improvement, sector-aware gauging, direct-sum extinction | §4.2–§4.3, §4.7–§4.11, §4.13, §4.16–§4.19, §4.21–§4.22, §4.37, §4.39, §4.40 |
+| `C-ADD-CHECK` | 6 — `contract-proved` | `m ::= addStab_r`; $\mathrm{supp}(r) \subseteq Q$ (`W22`), opposite-sector commutation, same-sector independence, H-4 capacity (§2) | Appends $r$ with canonical mint in `used`; nondecrease lower bound `[proved]`, exact `unavailable` (2026-12-11); three conditional cells (§2a–§2c): strict improvement, sector-aware gauging, direct-sum extinction | §4.2–§4.3, §4.7–§4.11, §4.13, §4.16–§4.19, §4.21–§4.22, §4.37, §4.39, §4.40 |
 | `C-SEQUENCE` | 6 — `contract-proved` | `m ::= m₁ ; m₂`; left-to-right composition of premises (`W10`, §1–§2) | Intermediate state feeds $m_2$; structural persistence & single-polarity composition `[proved]` (§4.11; `W13` `unavailable`); conditional step-wise interval composition (`OBL-PRICED-INTERVAL-SOUNDNESS`, §4.13) | §4.6–§4.8, §4.10–§4.11, §4.13, §4.15, §4.17, §4.21–§4.23, §4.37, §4.40 |
 
 Rung 6 records hand-derivation evidence (`proved`). Full machine-checked
@@ -135,26 +135,42 @@ were admitted on 2026-11-27 (§2 above). `A-QUOTIENT` is admitted for its
 CSS-preserving instance only; the conditional monomial-quotient transfer-theorem
 slot of [`spec/JUDGMENT_LAYER.md`](../spec/JUDGMENT_LAYER.md) §2i is unchanged.
 
-### Extended-state (non-CSS) layer (rung 1 — `taxonomy-only`, deferred)
+### Extended-state (non-CSS) layer and line `stdStab-1`
 
 The extended-state layer requires a two-sorted state model (general stabilizer
-codes presented by symplectic check matrices with per-row signs alongside CSS
-codes). It is outside the current `C = (Q, X, Z, pres, used)` scope. A
-consumer-side prototype lives in
-[`machine/symplectic_calculus.py`](../machine/symplectic_calculus.py), which
-admits no calculus rules. Admission of the layer was refused for `v0.3.0`
-(2026-11-18); a draft design note for it, with a re-evidencing plan, is proposed
-for review, is not reviewed or accepted, and the refusal stands.
+codes presented by symplectic check matrices alongside CSS codes). The
+2026-11-18 refusal still holds for `stdCSS`, whose state model stays
+`C = (Q, X, Z, pres, used)`. On 2026-12-11 the maintainer admitted the
+two-sorted model as the separate line `stdStab-1`: a signless stabilizer sort
+([`spec/STATE_MODEL.md`](../spec/STATE_MODEL.md) §7), the embedding relation
+from `stdCSS-3` ([`spec/VERSIONING.md`](../spec/VERSIONING.md) §4.3), and
+`X-SYMPLECTIC-DOUBLE` and `X-SYMPLECTIC-HALVE` at `state-sound`
+([`spec/CLAIMS.md`](../spec/CLAIMS.md)), with Lean evidence in
+[`StabilizerSort.lean`](../lean/CodeCalculus/StabilizerSort.lean),
+[`StabilizerSigns.lean`](../lean/CodeCalculus/StabilizerSigns.lean), and
+[`SymplecticHalving.lean`](../lean/CodeCalculus/SymplecticHalving.lean). What
+the line owed above `state-sound`, `OBL-STDSTAB-1-CONTRACT`
+([`spec/OBLIGATIONS.md`](../spec/OBLIGATIONS.md)), is `proved` since
+2026-12-13: the Pauli-model bridge is derived in the finite operator model
+([`spec/OPERATIONAL_SEMANTICS.md`](../spec/OPERATIONAL_SEMANTICS.md)
+§4.101.1), and on the §4.101.2 audit both symplectic moves are at
+`contract-proved`. The stabilizer-sort kernel commands (skip, delete, add,
+direct sum) are admitted, with Pauli-distance and weight cells. The consumer
+model in [`machine/symplectic_calculus.py`](../machine/symplectic_calculus.py),
+with its Pauli-distance ledger and conformance harness, is now a derived
+transcription of the cards, and its interval rules stand in
+[`spec/JUDGMENT_LAYER.md`](../spec/JUDGMENT_LAYER.md) §2o.
 
 | Entry | Role and promotion prerequisite |
 | --- | --- |
-| `X-SYMPLECTIC-DOUBLE` | General stabilizer $\to$ CSS ($n'=2n$, $k'=2k$, $d \le d' \le 2d$). Requires two-sorted state model. |
-| `X-SYMPLECTIC-HALVE` | CSS $\to$ general stabilizer via fixed-point-free involution $\pi$ with $\pi(S_X) = S_Z$ ($n'=n/2$, $k'=k/2$, $\lceil d/2\rceil \le d' \le d$). |
-| `X-LOCAL-CLIFFORD` | General local Clifford conjugation (CSS-preserving single-qubit instance is `E-LOCAL-HADAMARD`). |
-| `X-DRESSED-QUOTIENT` | Commuting-projector dressed quotient from higher-form/cup-polynomial backgrounds. |
+| `X-SYMPLECTIC-DOUBLE` | Admitted on `stdStab-1` (`contract-proved` since 2026-12-13). General stabilizer $\to$ CSS ($n'=2n$, $k'=2k$, $d \le d' \le 2d$). |
+| `X-SYMPLECTIC-HALVE` | Admitted on `stdStab-1` (`contract-proved` since 2026-12-13). CSS $\to$ general stabilizer via fixed-point-free involution $\pi$ with $\pi(S_X) = S_Z$ ($n'=n/2$, $k'=k/2$, $\lceil d/2\rceil \le d' \le d$). |
+| `X-LOCAL-CLIFFORD` | General local Clifford conjugation (CSS-preserving single-qubit instance is `E-LOCAL-HADAMARD`). Stays `taxonomy-only`. |
+| `X-DRESSED-QUOTIENT` | Commuting-projector dressed quotient from higher-form/cup-polynomial backgrounds. Its output is a state of neither sort of `stdStab-1`, so it needs a third sort (2026-12-11). |
 | `X-SUBSYSTEM`, `X-GAUGE-FIX` | Subsystem and gauge-fixing extensions. |
 | `X-WEIGHT-REDUCTION` | 3-local subsystem weight reduction via layer codes. |
-| `X-EAQLRC` | Entanglement-assisted CSS-like constructor: two classical codes (dual-containment dropped) plus $c = \mathrm{rank}(H_X H_Z^T)$ ebits with noiseless receiver halves $B$, giving extended rows that are CSS on $Q \sqcup B$ ([`spec/TAXONOMY.md`](../spec/TAXONOMY.md) §4.9). Stays at rung 1 (2026-11-26): the non-CSS stabilizer sort is not its blocker; it waits on a subset-relative distance and locality property (counted on $Q$ only) and a typed noiseless-register designation. |
+| `X-EAQLRC` | Entanglement-assisted CSS-like constructor: two classical codes (dual-containment dropped) plus $c = \mathrm{rank}(H_X H_Z^T)$ ebits with noiseless receiver halves $B$, giving extended rows that are CSS on $Q \sqcup B$ ([`spec/TAXONOMY.md`](../spec/TAXONOMY.md) §4.9). Stays at rung 1 (2026-11-26): the non-CSS stabilizer sort is not its blocker; it waits on a subset-relative distance and locality property (counted on $Q$ only) and a typed noiseless-register designation. Both were written out and are not pursued (2026-12-09): nothing in the calculus produces such a state, and they have no use for code discovery. |
+| Two-sorted state model | Admitted as line `stdStab-1` (2026-12-11): I1–I5 read for the CSS sort, J1–J5 for the stabilizer sort; sector distances ($d_X, d_Z$) are CSS-sort only, Pauli distance $d$ on the stabilizer sort. |
 
 ### Other candidate constructions and judgment extensions
 

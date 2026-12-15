@@ -58,6 +58,13 @@ def _min_upper(left, right):
         return left
     return min(left, right)
 
+
+def _max_lower(left, right):
+    """The larger of two lower endpoints; None (+inf) absorbs."""
+    if left is None or right is None:
+        return None
+    return max(left, right)
+
 def peel_unit_in_span(state, qubit, sector):
     """Whether e_q lies in the span of the displayed ``sector`` rows.
 
@@ -69,6 +76,20 @@ def peel_unit_in_span(state, qubit, sector):
         return False
     return in_span(support_mask((qubit,)),
                    [row.mask for row in state.sector_rows(sector)])
+
+
+# Every distance of a graft's child is at least 2: the coverage guard puts
+# every child qubit in a row of each sector, so no weight-1 vector is a
+# logical (spec/OPERATIONAL_SEMANTICS.md §4.63, Lemma 6; T1, admitted
+# 2026-12-11).
+GRAFT_FLOOR = 2
+
+
+def _graft_floor(lower):
+    """Raise a graft lower endpoint to the floor 2; None (+inf) stays."""
+    if lower is None:
+        return None
+    return max(GRAFT_FLOOR, lower)
 
 
 def _transport_interval(lower, upper):
@@ -112,6 +133,305 @@ def _copy_conditions(conditions):
 # Labels a witness may carry for the depth of the search that found it
 # (`witness_confidence` in machine/entrypoints.py maps a trial count to one).
 WITNESS_CONFIDENCE_LABELS = ("deep", "screened")
+
+
+# The condition `DistanceLedger.glue_lower_bounds` records. ``status`` is
+# the ledger's own word for an unconditional transport (``structural``, as
+# the `C-ADD-CHECK` condition uses), not a spec/CLAIMS.md evidence status;
+# the endpoints it yields stay conditional on the factors' own conditions.
+GLUE_LOWER_CONDITION = {
+    "cell": "E-GLUE lower endpoints (certificate-free, OPERATIONAL_SEMANTICS §4.31)",
+    "status": "structural",
+    "source": ("JUDGMENT_LAYER.md §2b E-GLUE row and OPERATIONAL_SEMANTICS.md "
+               "§4.31: each glued distance is at least the minimum of the "
+               "factors' (the direct sum, then added checks, which never lower "
+               "a distance)"),
+    "sets_endpoint": "lower",
+    "admitted_evaluation": False,
+    "note": ("not an admitted E-GLUE evaluation: no seam certificate was "
+             "supplied or checked; the lower endpoints rest on the factors' "
+             "conditions listed with this one, and upper endpoints come only "
+             "from factor witnesses revalidated in the child"),
+}
+
+
+def close_full_lower(full_lower, lower_x, lower_z):
+    """The full-distance lower endpoint, raised to the sector minimum.
+
+    ``d = min(d_X, d_Z)`` for every CSS code, so when both sector lower
+    endpoints are known, ``max(full_lower, min(lower_x, lower_z))`` is a
+    valid full lower endpoint. This is the closure the `C-ADD-CHECK`
+    transport applies (an unknown ``full_lower`` counts as 0, as there);
+    with a sector lower endpoint unknown, ``full_lower`` is returned as is.
+    """
+    if lower_x is None or lower_z is None:
+        return full_lower
+    current = 0 if full_lower is None else full_lower
+    return max(current, min(lower_x, lower_z))
+
+
+def close_sector_uppers(ledger):
+    """The sector-upper clause of the reduced-product closure (T3).
+
+    spec/JUDGMENT_LAYER.md §8.8, clause admitted 2026-12-11: when
+    ``L_Z > U_d``, every pair with ``min(d_X, d_Z) <= U_d`` has
+    ``d_X <= U_d``, so ``U_X`` is lowered to ``min(U_X, U_d)``; and the same
+    with the sectors exchanged (spec/OPERATIONAL_SEMANTICS.md §4.63, (F4)).
+    Mutates and returns ``ledger``. An infinite lower endpoint (``None``)
+    exceeds every finite ``U_d``.
+    """
+    full_upper = ledger.full.upper
+    if full_upper is None:
+        return ledger
+    for side, other in (("X", "Z"), ("Z", "X")):
+        other_lower = ledger.sector[other].lower
+        if other_lower is None or other_lower > full_upper:
+            current = ledger.sector[side]
+            ledger.sector[side] = _transport_interval(
+                current.lower, _min_upper(current.upper, full_upper))
+    return ledger
+
+
+def glue_seam_states(left_state, right_state, seams):
+    """The states the glue factors through, in order.
+
+    OPERATIONAL_SEMANTICS.md §4.31, *State update*: the glue is the direct
+    sum followed by the seam additions in order. Returns ``[direct_sum,
+    after seam 1, ..., after seam m]``; refuses as `CodeState.direct_sum`
+    and `CodeState.add_check` do, and with `Malformed` on a seam that is not
+    a ``(sector, support)`` pair.
+    """
+    if not isinstance(left_state, CodeState) or not isinstance(right_state, CodeState):
+        raise Malformed("E-GLUE factor states must be CodeStates")
+    if not isinstance(seams, (list, tuple)):
+        raise Malformed("E-GLUE seam checks must be a list of (sector, support) pairs")
+    states = [CodeState.direct_sum(left_state, right_state)]
+    for seam in seams:
+        if not (isinstance(seam, (list, tuple)) and len(seam) == 2):
+            raise Malformed("E-GLUE seam check must be a (sector, support) pair")
+        sector, support = seam
+        if not isinstance(support, (list, tuple)):
+            raise Malformed("E-GLUE seam check support must be a list or tuple")
+        states.append(states[-1].add_check(sector, list(support)))
+    return states
+
+
+def check_glue_child(left_state, right_state, seams, child_state):
+    """Refuse unless ``child_state`` is the glue of the two factor states
+    along ``seams``: same ``Q``, labeled rows and ``used`` as the direct sum
+    with the seam checks added in order (`glue_seam_states`). Raises
+    `NoDerivation` on a mismatch."""
+    if not isinstance(child_state, CodeState):
+        raise Malformed("E-GLUE child_state must be a CodeState")
+    if glue_seam_states(left_state, right_state, seams)[-1] != child_state:
+        raise NoDerivation("E-GLUE child_state is not the direct sum of the "
+                           "factors with these seam checks added")
+
+
+def _glue_transport(left, right, child_state):
+    """The `E-GLUE` interval transformer shared by `DistanceLedger.glue` and
+    `DistanceLedger.glue_lower_bounds` (JUDGMENT_LAYER.md §2b, §2e).
+
+    Lower endpoints: the minimum of the two factors' in every sector and the
+    full distance, the full one then closed by `close_full_lower` (the §2b
+    row states the factor minimum as sound, not as the tightest value).
+    Upper endpoints: only from the factors' witnesses that revalidate in
+    ``child_state`` (none without one). Conditions: the factors',
+    concatenated. No certificate is read here.
+    """
+    # The factors' witnesses, revalidated in the glued child. A witness
+    # of a factor is a candidate only: an X seam check can anticommute
+    # with a factor's Z witness, and a seam row can pull a factor witness
+    # into the glued span, so each is checked in the child before it is
+    # kept (section 4.31, instance-wise equality).
+    carried = {"X": [], "Z": []}
+    if child_state is not None:
+        for side in ("X", "Z"):
+            seen = set()
+            for witness in left.witnesses[side] + right.witnesses[side]:
+                support = tuple(sorted(witness["support"]))
+                try:
+                    validate_witness(child_state, side, support, witness["value"])
+                except NoDerivation:
+                    continue
+                if support in seen:
+                    continue
+                seen.add(support)
+                carried[side].append({
+                    "support": list(support), "value": witness["value"],
+                    "source": "factor witness revalidated in the glued child"})
+    # Every upper endpoint, the Z sector's included, starts unknown and
+    # is set below only from witnesses revalidated in the child:
+    # d_Z(Q) <= min(d_A, d_B) holds exactly when a minimum-weight factor
+    # Z logical is still a Z logical of the child (§4.33(ii)), which is a
+    # validate_witness call, not a consequence of equal move words.
+    sectors = {side: Interval(_min_upper(left.sector[side].lower,
+                                         right.sector[side].lower), None)
+               for side in ("X", "Z")}
+    for side in ("X", "Z"):
+        witness_upper = min((w["value"] for w in carried[side]), default=None)
+        sectors[side] = _transport_interval(
+            sectors[side].lower, _min_upper(sectors[side].upper, witness_upper))
+    merged_full_lower = close_full_lower(
+        _min_upper(left.full.lower, right.full.lower),
+        sectors["X"].lower, sectors["Z"].lower)
+    return DistanceLedger(
+        _transport_interval(merged_full_lower,
+                            _min_upper(sectors["X"].upper, sectors["Z"].upper)),
+        sectors,
+        carried,
+        left.conditions + right.conditions,
+    )
+
+
+# --- Homotopy transport (spec/JUDGMENT_LAYER.md §2p) ---------------------
+#
+# Matrices are row-major 0/1 lists indexed by position in ``sorted(Q)``:
+# bit/column ``j`` of a state with qubit tuple ``Q`` is position ``j``,
+# i.e. qubit ``Q[j]``, never the label bit ``1 << Q[j]``.  Internally a
+# matrix is a list of row bitmasks (bit ``j`` = column ``j``).
+
+def _positional_row_masks(state, sector):
+    """Displayed ``sector`` row supports as bitmasks over positions in Q."""
+    position_of = {q: i for i, q in enumerate(state.Q)}
+    masks = []
+    for row in state.sector_rows(sector):
+        mask = 0
+        for q in row.support:
+            mask |= 1 << position_of[q]
+        masks.append(mask)
+    return masks
+
+
+def _boundary_matrix_rows(state, sector):
+    r"""Rows of the boundary matrix whose columns are the ``sector`` rows.
+
+    For sector ``Z`` this is $\partial_2$ ($n \times |Z|$): column ``j`` is
+    the $j$-th displayed Z row.  Row ``i`` (a qubit position) has bit ``j``
+    when the $j$-th Z row contains that qubit.
+    """
+    rows = _positional_row_masks(state, sector)
+    out = []
+    for i in range(len(state.Q)):
+        mask = 0
+        for j, row_mask in enumerate(rows):
+            if (row_mask >> i) & 1:
+                mask |= 1 << j
+        out.append(mask)
+    return out
+
+
+def _parse_binary_matrix(raw, nrows, ncols, label):
+    """Parse a row-major 0/1 matrix of exact shape; Malformed otherwise."""
+    if not isinstance(raw, (list, tuple)) or len(raw) != nrows:
+        raise Malformed(
+            "homotopy transport map %s must be a %dx%d row-major 0/1 matrix"
+            % (label, nrows, ncols))
+    rows = []
+    for raw_row in raw:
+        if not isinstance(raw_row, (list, tuple)) or len(raw_row) != ncols:
+            raise Malformed(
+                "homotopy transport map %s must be a %dx%d row-major 0/1 matrix"
+                % (label, nrows, ncols))
+        mask = 0
+        for j, entry in enumerate(raw_row):
+            if isinstance(entry, bool) or entry not in (0, 1) \
+                    or not isinstance(entry, int):
+                raise Malformed(
+                    "homotopy transport map %s entries must be 0 or 1" % label)
+            if entry:
+                mask |= 1 << j
+        rows.append(mask)
+    return rows
+
+
+def _mat_mul(left_rows, right_rows):
+    """Product of row-mask matrices: ``left_rows`` over ``right_rows``."""
+    out = []
+    for mask in left_rows:
+        result = 0
+        j = 0
+        m = mask
+        while m:
+            if m & 1:
+                result ^= right_rows[j]
+            m >>= 1
+            j += 1
+        out.append(result)
+    return out
+
+
+def _mat_add(left_rows, right_rows):
+    return [a ^ b for a, b in zip(left_rows, right_rows)]
+
+
+def _mat_vec_mul(rows, vec):
+    out = 0
+    for i, mask in enumerate(rows):
+        if (mask & vec).bit_count() % 2:
+            out |= 1 << i
+    return out
+
+
+def _col_weight(rows, ncols):
+    """Largest column weight of a row-mask matrix (0 when there are none)."""
+    weights = [0] * ncols
+    for mask in rows:
+        m = mask
+        j = 0
+        while m:
+            if m & 1:
+                weights[j] += 1
+            m >>= 1
+            j += 1
+    return max(weights, default=0)
+
+
+def _row_weight(rows):
+    return max((mask.bit_count() for mask in rows), default=0)
+
+
+def _lemma1_premise_holds(ref_state, state, sector, map_rows):
+    r"""The Lemma 1 premise for one sector, decided by kernel bases.
+
+    ``map_rows`` is $L\colon B_1\to A_1$ over qubit positions.  For the
+    Z sector the cycles of a state are $\ker H_X$ (vectors orthogonal to
+    the X rows) and the boundaries are the span of the Z rows; for the X
+    sector the transposed reading (cycles $\ker H_Z$, boundaries the X
+    span).  The premise is (a) every cycle of $B$ maps to a cycle of $A$,
+    checked on a kernel basis of $B$ (linearity extends it), and (b)
+    $\{z\in Z_1(B): Lz\in B_1(A)\}\subseteq B_1(B)$, checked by computing a
+    basis of that preimage as the projection of the kernel of the combined
+    system $H^{\mathrm{opp}}_B z=0$, $Lz+\partial^{\mathrm{same}}_A y=0$ and
+    testing each projected basis vector against the span of $B$'s
+    same-sector rows (a subspace test on a spanning set).
+    """
+    opposite = "Z" if sector == "X" else "X"
+    cycles_b_rows = _positional_row_masks(state, opposite)
+    cycles_a_rows = _positional_row_masks(ref_state, opposite)
+    bounds_b = _positional_row_masks(state, sector)
+    bounds_a = _positional_row_masks(ref_state, sector)
+    n_b = len(state.Q)
+    # (a) cycles map to cycles.
+    for cycle in nullspace_basis(cycles_b_rows, n_b):
+        image = _mat_vec_mul(map_rows, cycle)
+        for row_mask in cycles_a_rows:
+            if (image & row_mask).bit_count() % 2:
+                return False
+    # (b) nontriviality: kernel of the combined system, projected to z.
+    n_bound_a = len(bounds_a)
+    system_rows = list(cycles_b_rows)
+    for i, l_row in enumerate(map_rows):
+        row = l_row
+        for j, bound in enumerate(bounds_a):
+            if (bound >> i) & 1:
+                row |= 1 << (n_b + j)
+        system_rows.append(row)
+    z_mask = (1 << n_b) - 1 if n_b else 0
+    for solution in nullspace_basis(system_rows, n_b + n_bound_a):
+        if not in_span(solution & z_mask, bounds_b):
+            return False
+    return True
 
 
 class DistanceLedger:
@@ -214,7 +534,14 @@ class DistanceLedger:
                 outer_b = constructor_cell.get("outer") or {}
                 inner_b = constructor_cell.get("inner") or {}
                 block_b = constructor_cell.get("outer_block") or {}
-                k_in = _pos_int(constructor_cell.get("k_in", 1), "A-CONCAT k_in")
+                # k_in is the inner code's logical count (OPERATIONAL_SEMANTICS.md
+                # §4.45 item 3), not an optional input: reading a missing value
+                # as 1 overstates the cell by up to a factor k_in when the inner
+                # code has k_in > 1, so the cell requires it stated.
+                if "k_in" not in constructor_cell:
+                    raise Malformed("A-CONCAT conditional cell requires explicit k_in "
+                                    "(the inner code's logical count)")
+                k_in = _pos_int(constructor_cell["k_in"], "A-CONCAT k_in")
                 d_ox = _pos_int(constructor_cell.get("d_out_X", outer_b.get("X")), "A-CONCAT d_out_X")
                 d_oz = _pos_int(constructor_cell.get("d_out_Z", outer_b.get("Z")), "A-CONCAT d_out_Z")
                 d_ix = _pos_int(constructor_cell.get("d_in_X", inner_b.get("X")), "A-CONCAT d_in_X")
@@ -506,6 +833,10 @@ class DistanceLedger:
         """
         hypothesis = hypothesis or {}
         observations = observations or {}
+        # Sector upper endpoints a `C-ADD-CHECK` cell licenses for the child
+        # (the gauging pin, T4); every other addition upper endpoint is
+        # rebuilt from child-valid witnesses in the tail.
+        add_pinned_upper = {}
         extinction_applied = False
         extinction_factor = None
         if not isinstance(hypothesis, dict) or not isinstance(observations, dict):
@@ -574,13 +905,26 @@ class DistanceLedger:
                     prices[side] = value
                 if not prices:
                     raise NoDerivation("sector-gauging requires at least one sector price")
+                # T4 (admitted 2026-12-11, spec/JUDGMENT_LAYER.md §2a): the
+                # hypothesis asserts d_sigma(C') = w_sigma, so a supplied
+                # sector is pinned to [w_sigma, w_sigma] and the full upper
+                # endpoint is capped at the least supplied w_sigma (through
+                # the pinned sector uppers, in the tail below). A value below
+                # the carried lower endpoint contradicts d_sigma(C') >=
+                # d_sigma(C) >= L_sigma and is refused, as for the peel's
+                # avoidance minimum.
                 for side in ("X", "Z"):
                     if side in prices:
                         carried = out.sector[side].lower
                         if carried is None:
                             out.sector[side] = Interval(None, None)
                         else:
-                            out.sector[side] = Interval(max(carried, prices[side]), None)
+                            if prices[side] < carried:
+                                raise NoDerivation(
+                                    "sector-gauging w_%s %d is below the carried "
+                                    "%s lower bound %d" % (side, prices[side], side, carried))
+                            out.sector[side] = Interval(prices[side], None)
+                            add_pinned_upper[side] = prices[side]
                 out.conditions.append({"cell": "C-ADD-CHECK sector-aware gauging",
                                        "status": "conditional",
                                        "prices": prices,
@@ -740,13 +1084,26 @@ class DistanceLedger:
             # The non-spliced sector is where exposure happens: its lower
             # endpoint resets to zero and its upper endpoint carries, since
             # d'_sigma <= d_sigma for that sector.
-            out.full = Interval(0, None)
+            # T1 (admitted 2026-12-11, spec/OPERATIONAL_SEMANTICS.md §4.63,
+            # Proposition 8(3) and Lemma 6): the coverage guard puts every
+            # child qubit in a row of each sector, so every child distance is
+            # at least 2 (GRAFT_FLOOR); and d'_sigma = min(d_sigma, w_expose)
+            # with w_expose >= d_sigma - 1, so the non-spliced lower endpoint
+            # carries less one, as for the peel's opposite sector. The full
+            # lower endpoint is the minimum of the two sector lower endpoints.
             tau = operation.get("sector")
             if tau not in ("X", "Z"):
                 raise Malformed("E-GRAFT operation requires sector 'X' or 'Z'")
             other = "Z" if tau == "X" else "X"
-            out.sector[tau] = Interval(self.sector[tau].lower, None)
-            out.sector[other] = Interval(0, self.sector[other].upper)
+            spliced_lower = _graft_floor(self.sector[tau].lower)
+            other_parent_lower = self.sector[other].lower
+            other_lower = _graft_floor(None if other_parent_lower is None
+                                       else other_parent_lower - 1)
+            out.sector[tau] = Interval(spliced_lower, None)
+            out.sector[other] = _transport_interval(other_lower,
+                                                    self.sector[other].upper)
+            out.full = _transport_interval(_min_upper(spliced_lower, other_lower),
+                                           self.sector[other].upper)
             price = hypothesis.get("graft_price")
             if price is not None:
                 if not isinstance(price, dict):
@@ -760,13 +1117,25 @@ class DistanceLedger:
                 # sector, so it licenses that sector's exact interval as
                 # well as the full distance. The spliced sector needs no
                 # price and gets none.
-                out.full = Interval(
-                    _min_upper(self.full.lower, value),
-                    value,
-                )
-                out.sector[other] = Interval(
-                    _min_upper(self.sector[other].lower, value),
+                # Every graft lower endpoint keeps the floor 2 (Lemma 6).
+                priced_other_lower = _graft_floor(
+                    _min_upper(self.sector[other].lower, value))
+                out.sector[other] = _transport_interval(
+                    priced_other_lower,
                     _min_upper(self.sector[other].upper, value),
+                )
+                # The full lower endpoint is at least the minimum of the
+                # spliced and the priced non-spliced lower endpoints,
+                # d' >= min(L_tau, L_tau_bar, w), since d' = min(d'_X, d'_Z);
+                # it is never left below that minimum, so a price does not
+                # make the full lower endpoint coarser than the sector lower
+                # endpoints allow (a review finding; Lean
+                # graftPriced_floor_sound_exact, closeFullLower).
+                out.full = _transport_interval(
+                    _max_lower(
+                        _graft_floor(_min_upper(self.full.lower, value)),
+                        _min_upper(spliced_lower, priced_other_lower)),
+                    value,
                 )
                 out.conditions.append({"cell": "E-GRAFT price",
                                        "status": "conditional",
@@ -974,8 +1343,19 @@ class DistanceLedger:
             # carries; in particular even the qubit-named-by-no-row instance
             # can raise the minimum (the deleted qubit's own free logical
             # can be the parent's lightest). Reset + child-witness uppers.
+            # T2 (admitted 2026-12-11, spec/OPERATIONAL_SEMANTICS.md §4.63,
+            # Lemma 11): a sector distance of at least 2 cannot rise under a
+            # puncture, so a sector whose carried lower endpoint is at least 2
+            # keeps its upper endpoint; the full upper endpoint is then the
+            # least such sector upper endpoint (the tail below). A sector with
+            # L_sigma <= 1 keeps the reset: §4.29's instance raises d_X 1 -> 2.
+            def _puncture_cap(side):
+                lower = self.sector[side].lower
+                if lower is not None and lower >= 2:
+                    return self.sector[side].upper
+                return None
             out.full = Interval(0, None)
-            out.sector = {side: Interval(0, None) for side in ("X", "Z")}
+            out.sector = {side: Interval(0, _puncture_cap(side)) for side in ("X", "Z")}
             price = hypothesis.get("puncture_price")
             if price is not None:
                 # §4.29 hole-price conditional cell. The
@@ -1031,10 +1411,15 @@ class DistanceLedger:
                         out.sector[side] = Interval(exact, exact)
                     elif has_hole:
                         w_hole = fields[("w_hole", side)]
+                        # One minimum supplied: the T2 cap applies
+                        # (Lemma 11), as for the unpriced sector.
                         out.sector[side] = _transport_interval(
-                            _min_upper(parent_lower, w_hole), w_hole)
+                            _min_upper(parent_lower, w_hole),
+                            _min_upper(w_hole, _puncture_cap(side)))
                     else:
-                        out.sector[side] = Interval(0, fields[("w_avoid", side)])
+                        out.sector[side] = _transport_interval(
+                            0, _min_upper(fields[("w_avoid", side)],
+                                          _puncture_cap(side)))
                     if out.sector[side].lower is None and new_state.k() > 0:
                         # With k' > 0 the child has a logical in each sector,
                         # so its distance there is finite.
@@ -1426,8 +1811,10 @@ class DistanceLedger:
             delta_empty_extend = (op == "E-EXTEND"
                                      and not tuple(operation.get("new_qubits", ())))
             if op == "C-ADD-CHECK" or delta_empty_extend:
-                # Old upper endpoints are stale; rebuild from witnesses only.
-                out.sector[side] = _transport_interval(current.lower, upper)
+                # Old upper endpoints are stale; rebuild from witnesses only,
+                # and from the gauging pin when one was supplied (T4).
+                out.sector[side] = _transport_interval(
+                    current.lower, _min_upper(add_pinned_upper.get(side), upper))
             else:
                 # Carry the licensed upper endpoint and tighten with
                 # witnesses. A witness is only ever an upper bound: it may
@@ -1453,6 +1840,8 @@ class DistanceLedger:
             out.full = _transport_interval(
                 out.full.lower, _min_upper(out.full.upper, extinction_factor)
             )
+        if new_state.k() != 0:
+            close_sector_uppers(out)
         return out
 
     def decide(self, target):
@@ -1604,7 +1993,9 @@ class DistanceLedger:
 
         Lower endpoints: in every sector and the full distance, the minimum
         of the two factors' lower endpoints, sound without a certificate
-        (OPERATIONAL_SEMANTICS.md section 4.31).
+        (OPERATIONAL_SEMANTICS.md section 4.31); the full one is then raised
+        to the minimum of the sector lower endpoints (``d = min(d_X, d_Z)``,
+        `close_full_lower`), as the `C-ADD-CHECK` transport does.
 
         Upper endpoints, the Z sector's included, come only from witnesses
         that ``validate_witness`` accepts in the glued child. The seam
@@ -1687,47 +2078,7 @@ class DistanceLedger:
         # seam certificate (§2e): each comes from a witness that validates in
         # the glued child. Equal move words are recorded evidence for the
         # family-level reading of §4.31, not a license for an endpoint.
-        merged_full_lower = _min_upper(left.full.lower, right.full.lower)
-        # The factors' witnesses, revalidated in the glued child. A witness
-        # of a factor is a candidate only: an X seam check can anticommute
-        # with a factor's Z witness, and a seam row can pull a factor witness
-        # into the glued span, so each is checked in the child before it is
-        # kept (section 4.31, instance-wise equality).
-        carried = {"X": [], "Z": []}
-        if child_state is not None:
-            for side in ("X", "Z"):
-                seen = set()
-                for witness in left.witnesses[side] + right.witnesses[side]:
-                    support = tuple(sorted(witness["support"]))
-                    try:
-                        validate_witness(child_state, side, support, witness["value"])
-                    except NoDerivation:
-                        continue
-                    if support in seen:
-                        continue
-                    seen.add(support)
-                    carried[side].append({
-                        "support": list(support), "value": witness["value"],
-                        "source": "factor witness revalidated in the glued child"})
-        # Every upper endpoint, the Z sector's included, starts unknown and
-        # is set below only from witnesses revalidated in the child:
-        # d_Z(Q) <= min(d_A, d_B) holds exactly when a minimum-weight factor
-        # Z logical is still a Z logical of the child (§4.33(ii)), which is a
-        # validate_witness call, not a consequence of equal move words.
-        sectors = {side: Interval(_min_upper(left.sector[side].lower,
-                                             right.sector[side].lower), None)
-                   for side in ("X", "Z")}
-        for side in ("X", "Z"):
-            witness_upper = min((w["value"] for w in carried[side]), default=None)
-            sectors[side] = _transport_interval(
-                sectors[side].lower, _min_upper(sectors[side].upper, witness_upper))
-        merged = DistanceLedger(
-            _transport_interval(merged_full_lower,
-                                _min_upper(sectors["X"].upper, sectors["Z"].upper)),
-            sectors,
-            carried,
-            left.conditions + right.conditions,
-        )
+        merged = _glue_transport(left, right, child_state)
         if has_certificate:
             merged.conditions.append({
                 "cell": "E-GLUE seam certificate",
@@ -1790,6 +2141,240 @@ class DistanceLedger:
         return merged
 
     e_glue = glue
+
+    def glue_lower_bounds(self, other, left_state, right_state, seams, child_state):
+        """The certificate-free half of the `E-GLUE` interval transformer.
+
+        Returns the ledger ``glue`` would return for the same factors and
+        child, without the seam certificate ``glue`` requires and without
+        anything the certificate records: lower endpoints in every sector and
+        the full distance are the minimum of the two factors' lower endpoints
+        (sound without a certificate, OPERATIONAL_SEMANTICS.md section 4.31;
+        JUDGMENT_LAYER.md section 2b `E-GLUE` row), the full one raised to
+        the sector minimum (``d = min(d_X, d_Z)``), and every upper endpoint
+        comes only from the factors' witnesses that ``validate_witness``
+        accepts in ``child_state`` (section 2c).
+
+        The premise the lower endpoints need is checked, not trusted:
+        ``child_state`` must equal the direct sum of ``left_state`` and
+        ``right_state`` (the states this ledger and ``other`` describe) with
+        ``seams`` added in order (`check_glue_child`); otherwise
+        `NoDerivation` is raised. That the ledgers describe those factor
+        states is the caller's input, as for every transport.
+
+        This is **not** an admitted `E-GLUE` evaluation: ``glue`` still
+        refuses without an admissible seam certificate (JUDGMENT_LAYER.md
+        section 2e, *Dated note*), and nothing here checks or supplies one.
+        A condition entry (``GLUE_LOWER_CONDITION``) records this; the
+        factors' own conditions are carried, since the lower endpoints rest
+        on them.
+        """
+        left = self
+        right = other
+        if not isinstance(left, DistanceLedger) or not isinstance(right, DistanceLedger):
+            raise Malformed("E-GLUE lower endpoints require two DistanceLedger inputs")
+        check_glue_child(left_state, right_state, seams, child_state)
+        merged = _glue_transport(left, right, child_state)
+        merged.conditions.append(dict(GLUE_LOWER_CONDITION))
+        return merged
+
+    def homotopy_transport(self, state, certificate):
+        r"""Raise sector lower endpoints by a homotopy certificate (§2p).
+
+        ``state`` is $B$, the state this ledger describes; ``certificate``
+        names a reference state $A$ (``reference_state``), one sourced
+        reference lower bound per supplied sector (``lower_bounds``), and
+        either Lemma 2 homotopy data (``maps`` with ``f1``, ``f0``, ``g1``,
+        ``g2``, ``h0``, ``h1``) or Lemma 1 maps (``L_X`` / ``L_Z`` per
+        supplied sector).  Matrices are row-major 0/1 lists over positions
+        in ``sorted(Q)``: ``f1`` is $|Q_A|\times|Q_B|$, ``f0`` is
+        $|X_A|\times|X_B|$, ``g1`` is $|Q_B|\times|Q_A|$, ``g2`` is
+        $|Z_B|\times|Z_A|$, ``h0`` is $|Q_B|\times|X_B|$, ``h1`` is
+        $|Z_B|\times|Q_B|$ (counts are displayed-row counts).  The consumer
+        recomputes the premise and the weights -- $\mathrm{cw}(f_1)$ for
+        $Z$, $\mathrm{rw}(g_1)$ for $X$ in the Lemma 2 form, $\mathrm{cw}(L)$
+        per sector in the Lemma 1 form -- and raises each supplied sector
+        to $\max(L_\sigma, \lceil\ell_A/\mathrm{cw}\rceil)$; upper endpoints
+        never move and the full lower endpoint is closed by
+        ``close_full_lower``.  Only $\ell_A$ (with its source) is trusted.
+
+        Returns a new ledger; ``self`` is unchanged, including on refusal.
+        Wrong shapes, non-binary entries, a negative $\ell_A$, or a missing
+        or empty source/evidence are `Malformed`.  A false premise or
+        identity, $k_B=0$, $\ell_A=\mathtt{"inf"}$ with $k_B>0$, a zero
+        weight with $k_B>0$, or a transported bound above a carried upper
+        endpoint is `NoDerivation`.  This is not a `propagate` operation
+        and mints no taxonomy identifier; planner integration is out of
+        scope.
+        """
+        if not isinstance(state, CodeState):
+            raise Malformed("homotopy transport takes the target CodeState B")
+        if not isinstance(certificate, dict):
+            raise Malformed("homotopy transport certificate must be an object")
+        ref_state = certificate.get("reference_state",
+                                    certificate.get("reference"))
+        if not isinstance(ref_state, CodeState):
+            raise Malformed(
+                "homotopy transport certificate needs a reference_state CodeState A")
+        evidence = certificate.get("evidence")
+        if evidence is not None and (not isinstance(evidence, str)
+                                     or not evidence.strip()):
+            raise Malformed(
+                "homotopy transport evidence, when supplied, must be a nonempty string")
+        raw_bounds = certificate.get("lower_bounds")
+        if not isinstance(raw_bounds, dict) or not raw_bounds:
+            raise Malformed(
+                "homotopy transport needs lower_bounds for at least one sector")
+        if not set(raw_bounds) <= {"X", "Z"}:
+            raise Malformed("homotopy transport lower_bounds keys must be 'X' and/or 'Z'")
+        bounds = {}
+        for side in sorted(raw_bounds):
+            entry = raw_bounds[side]
+            if not isinstance(entry, dict):
+                raise Malformed(
+                    "homotopy transport lower_bounds[%s] must be an object" % side)
+            source = entry.get("source")
+            if not isinstance(source, str) or not source.strip():
+                raise Malformed(
+                    "homotopy transport lower_bounds[%s] needs a nonempty source" % side)
+            if "value" not in entry:
+                raise Malformed(
+                    "homotopy transport lower_bounds[%s] needs a value" % side)
+            value = entry["value"]
+            if value == "inf" and isinstance(value, str):
+                bounds[side] = (None, source)
+            elif isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise Malformed(
+                    "homotopy transport lower_bounds[%s] value must be a "
+                    "nonnegative integer or 'inf'" % side)
+            else:
+                bounds[side] = (value, source)
+
+        n_a, n_b = len(ref_state.Q), len(state.Q)
+        x_a = len(ref_state.sector_rows("X"))
+        x_b = len(state.sector_rows("X"))
+        z_a = len(ref_state.sector_rows("Z"))
+        z_b = len(state.sector_rows("Z"))
+
+        form = certificate.get("form")
+        has_maps = "maps" in certificate
+        has_l_maps = any(k in certificate for k in ("L_X", "L_Z"))
+        if form is None:
+            if has_maps and has_l_maps:
+                raise Malformed("homotopy transport certificate carries both "
+                                "Lemma 2 maps and Lemma 1 maps")
+            form = "lemma2" if has_maps else "lemma1"
+        if form not in ("lemma1", "lemma2"):
+            raise Malformed("homotopy transport form must be 'lemma1' or 'lemma2'")
+        if form == "lemma2" and not has_maps:
+            raise Malformed("homotopy transport Lemma 2 form needs 'maps'")
+        if form == "lemma1" and has_maps:
+            raise Malformed("homotopy transport Lemma 1 form takes no 'maps'")
+
+        weights = {}
+        if form == "lemma2":
+            maps = certificate.get("maps")
+            if not isinstance(maps, dict):
+                raise Malformed("homotopy transport maps must be an object")
+            dims = {"f1": (n_a, n_b), "f0": (x_a, x_b), "g1": (n_b, n_a),
+                    "g2": (z_b, z_a), "h0": (n_b, x_b), "h1": (z_b, n_b)}
+            parsed = {}
+            for name in ("f1", "f0", "g1", "g2", "h0", "h1"):
+                if name not in maps:
+                    raise Malformed("homotopy transport maps need %s" % name)
+                parsed[name] = _parse_binary_matrix(
+                    maps[name], dims[name][0], dims[name][1], name)
+            # The three identities of §2p (over F2 subtraction is addition).
+            hx_a = _positional_row_masks(ref_state, "X")
+            hx_b = _positional_row_masks(state, "X")
+            d2_a = _boundary_matrix_rows(ref_state, "Z")
+            d2_b = _boundary_matrix_rows(state, "Z")
+            identities = (
+                ("d1^A f1 = f0 d1^B",
+                 _mat_mul(hx_a, parsed["f1"]), _mat_mul(parsed["f0"], hx_b)),
+                ("g1 d2^A = d2^B g2",
+                 _mat_mul(parsed["g1"], d2_a), _mat_mul(d2_b, parsed["g2"])),
+                ("g1 f1 + I = h0 d1^B + d2^B h1",
+                 _mat_add(_mat_mul(parsed["g1"], parsed["f1"]),
+                          [1 << i for i in range(n_b)]),
+                 _mat_add(_mat_mul(parsed["h0"], hx_b),
+                          _mat_mul(d2_b, parsed["h1"]))),
+            )
+            for label, left, right in identities:
+                if left != right:
+                    raise NoDerivation(
+                        "homotopy transport Lemma 2 identity %s fails" % label)
+            if "Z" in bounds:
+                weights["Z"] = _col_weight(parsed["f1"], n_b)
+            if "X" in bounds:
+                weights["X"] = _row_weight(parsed["g1"])
+            form_record = "lemma2"
+        else:
+            parsed_l = {}
+            for side in sorted(bounds):
+                key = "L_%s" % side
+                if key not in certificate:
+                    raise Malformed(
+                        "homotopy transport Lemma 1 form needs %s for the %s bound"
+                        % (key, side))
+                parsed_l[side] = _parse_binary_matrix(
+                    certificate[key], n_a, n_b, key)
+            for side in sorted(bounds):
+                if not _lemma1_premise_holds(ref_state, state, side, parsed_l[side]):
+                    raise NoDerivation(
+                        "homotopy transport Lemma 1 premise fails for sector %s" % side)
+                weights[side] = _col_weight(parsed_l[side], n_b)
+            form_record = "lemma1"
+
+        k_b = state.k()
+        if k_b == 0:
+            raise NoDerivation(
+                "homotopy transport refused: B has k = 0, so its distances "
+                "are +inf by definition and no certificate is read")
+        for side in sorted(bounds):
+            ell, _src = bounds[side]
+            if ell is None:
+                raise NoDerivation(
+                    "homotopy transport lower_bounds[%s] claims +inf on a "
+                    "k > 0 target" % side)
+            if weights[side] == 0:
+                raise NoDerivation(
+                    "homotopy transport %s weight is 0 with k_B > 0" % side)
+
+        out = self.copy()
+        new_lowers = {}
+        for side in ("X", "Z"):
+            current = out.sector[side]
+            if side in bounds:
+                ell = bounds[side][0]
+                transported = -(-ell // weights[side])
+                lowered = None if current.lower is None else max(current.lower,
+                                                                  transported)
+                out.sector[side] = _transport_interval(lowered, current.upper)
+            new_lowers[side] = out.sector[side].lower
+        full_lower = close_full_lower(out.full.lower, new_lowers["X"],
+                                      new_lowers["Z"])
+        out.full = _transport_interval(full_lower, out.full.upper)
+        recorded_bounds = {}
+        for side in sorted(bounds):
+            ell, src = bounds[side]
+            recorded_bounds[side] = {
+                "value": "inf" if ell is None else ell, "source": src}
+        condition = {
+            "cell": "homotopy transport", "status": "conditional",
+            "form": form_record,
+            "reference_bounds": recorded_bounds,
+            "weights": {side: weights[side] for side in sorted(weights)},
+        }
+        if form_record == "lemma2":
+            if "Z" in weights:
+                condition["cw_f1"] = weights["Z"]
+            if "X" in weights:
+                condition["rw_g1"] = weights["X"]
+        if evidence is not None:
+            condition["evidence"] = evidence
+        out.conditions.append(condition)
+        return out
 
     def equal_syndrome_weight_floor(self) -> Optional[int]:
         """Lower bound ceil(L_d / 2) on the equal-syndrome generator weight
@@ -1950,4 +2535,8 @@ __all__ = [
     'uncertified_bound_reason',
     'validate_witness',
     '_sector_interval_key',
+    'close_full_lower',
+    'close_sector_uppers',
+    'glue_seam_states',
+    'check_glue_child',
 ]

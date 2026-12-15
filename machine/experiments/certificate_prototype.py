@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prototype run of the certificate layer on the pinned replay instance.
 
-The qLDPC replay (issue 21) established the parent's exact sector distances
+The pinned qLDPC replay established the parent's exact sector distances
 by post-hoc exhaustive enumeration -- an oracle the consumer never calls.
 This script turns the *lower-bound half* of that oracle into a checkable
 artifact: a kill certificate per sector for ``d_sigma >= 3`` on the pinned

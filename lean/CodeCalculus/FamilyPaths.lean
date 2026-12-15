@@ -88,7 +88,7 @@ theorem uses_grow {del add ext : Bool} {m : Command} {s t : CodeState} (h : Eval
       exact ih2 hm.2 (wf_of_eval_all h1 hwf) q (ih1 hm.1 hwf q hq)
   | delete _ _ heq => intro _ _ q hq; subst heq; exact hq
   | add _ _ _ _ _ heq _ => intro _ _ q hq; subst heq; exact hq
-  | @extend delta adds s s' hok heq _ _ =>
+  | @extend delta adds s s' hok heq _ =>
       intro hm hwf q hq
       obtain ⟨_, hd, ha⟩ := hm
       subst ha
@@ -101,13 +101,13 @@ theorem uses_grow {del add ext : Bool} {m : Command} {s t : CodeState} (h : Eval
           show q ∈ sortNat ((s.Q ++ [p]).eraseDups)
           rw [eraseDups_of_nodup _ hnd1]
           exact (sortNat_perm _).mem_iff.mpr (List.mem_append_left _ hq)
-  | puncture _ _ _ => intro hm; exact Bool.noConfusion (hm : false = true)
+  | puncture _ _ => intro hm; exact Bool.noConfusion (hm : false = true)
   | graft _ _ _ _ _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | rebase _ _ _ _ _ => intro hm; exact False.elim hm
-  | hadamard _ _ _ => intro hm; exact False.elim hm
-  | hadamardSplit _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | peel _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | cnotSwap _ _ _ => intro hm; exact False.elim hm
+  | rebase _ _ _ _ => intro hm; exact False.elim hm
+  | hadamard _ _ => intro hm; exact False.elim hm
+  | hadamardSplit _ _ _ _ => intro hm; exact False.elim hm
+  | peel _ _ _ _ _ => intro hm; exact False.elim hm
+  | cnotSwap _ _ => intro hm; exact False.elim hm
   | split _ _ _ _ _ _ => intro hm; exact False.elim hm
   | relabel _ _ => intro hm; exact False.elim hm
   | decouple _ _ _ _ _ _ => intro hm; exact False.elim hm
@@ -121,17 +121,17 @@ theorem uses_shrink {del add punct : Bool} {m : Command} {s t : CodeState}
   | seq _ _ ih1 ih2 => intro hm q hq; exact ih1 hm.1 q (ih2 hm.2 q hq)
   | delete _ _ heq => intro _ q hq; subst heq; exact hq
   | add _ _ _ _ _ heq _ => intro _ q hq; subst heq; exact hq
-  | puncture _ heq _ =>
+  | puncture _ heq =>
       intro _ q hq
       subst heq
       exact (List.mem_filter.mp hq).1
-  | extend _ _ _ _ => intro hm; exact Bool.noConfusion (hm.1 : false = true)
+  | extend _ _ _ => intro hm; exact Bool.noConfusion (hm.1 : false = true)
   | graft _ _ _ _ _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | rebase _ _ _ _ _ => intro hm; exact False.elim hm
-  | hadamard _ _ _ => intro hm; exact False.elim hm
-  | hadamardSplit _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | peel _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | cnotSwap _ _ _ => intro hm; exact False.elim hm
+  | rebase _ _ _ _ => intro hm; exact False.elim hm
+  | hadamard _ _ => intro hm; exact False.elim hm
+  | hadamardSplit _ _ _ _ => intro hm; exact False.elim hm
+  | peel _ _ _ _ _ => intro hm; exact False.elim hm
+  | cnotSwap _ _ => intro hm; exact False.elim hm
   | split _ _ _ _ _ _ => intro hm; exact False.elim hm
   | relabel _ _ => intro hm; exact False.elim hm
   | decouple _ _ _ _ _ _ => intro hm; exact False.elim hm
@@ -219,7 +219,7 @@ theorem puncture_list_reach :
           have hp : p ∈ Q := List.contains_iff_mem.mp hc
           have hsub : (Q.filter (fun qa => qa ≠ p)).Sublist Q := List.filter_sublist
           have hev : Eval (.puncture p) ⟨Q, [], u⟩ ⟨Q.filter (fun qa => qa ≠ p), [], u⟩ :=
-            Eval.puncture hp rfl (wf_rowless _ u (hQ.sublist hsub))
+            Eval.puncture hp rfl
           obtain ⟨m, Q', hm, hev2, hQ', hmem⟩ := ih _ u (hQ.sublist hsub)
           refine ⟨.seq (.puncture p) m, Q', ⟨rfl, hm⟩, Eval.seq hev hev2, hQ', fun q => ?_⟩
           rw [hmem q, List.mem_filter]

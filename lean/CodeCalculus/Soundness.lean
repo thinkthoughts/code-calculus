@@ -1,6 +1,7 @@
 import CodeCalculus.Eval
 import CodeCalculus.WellFormedness
 import CodeCalculus.GraftWellFormedness
+import CodeCalculus.Tanner
 
 namespace CodeCalculus
 
@@ -146,8 +147,9 @@ Gate 6 CSS-level soundness is not a
 (`P-REBASE`, `E-PEEL`, `E-PUNCTURE`, `E-EXTEND`, `E-LOCAL-HADAMARD`) get
 only the widened `[0, +∞]` reset in `propagateCmd` (PricedInterval.lean),
 whose soundness `priced_interval_soundness` proves; their well-formedness
-preservation is a premise of their transitions, not a proof (`wf_of_eval`
-returns `hwf'`). For `E-PEEL` the §4.32 transformer now carries endpoints
+preservation is derived from the parent's (`wf_of_eval_all`,
+`EvalWellFormedness.lean`; no rule carries an output well-formedness
+premise since 2026-12-11). For `E-PEEL` the §4.32 transformer now carries endpoints
 , so it is strictly finer than the widened reset proved here.
 `E-GLUE` has an `Eval` transition in Lean (the `StateExpr.glue`
 constructor and the `EvalExpr.glue` rule), and is also read as the closed
@@ -159,8 +161,8 @@ for `E-GLUE`, conditional on the §4.26 to §4.30 distance relations as
 hypotheses; the §4.26 and §4.27 relations are discharged there for the
 exact distance. `priced_interval_soundness` (PricedInterval.lean) proves
 the widened `[0, +∞]` reset those moves get in `propagateCmd`. Their
-well-formedness preservation is a premise of their transitions, not a
-proof (`wf_of_eval` returns `hwf'`). The hand derivation is
+well-formedness preservation is derived (`wf_of_eval_all`). The hand
+derivation is
 `spec/OPERATIONAL_SEMANTICS.md` §4.32 (`OBL-GATE6-CSS-EXTENSIONS`,
 `proved`); `hadamardState_stateK`, `stateK_swap`, and
 `peelEval_Q_length` are facts about the transitions. This file
@@ -168,14 +170,28 @@ proof (`wf_of_eval` returns `hwf'`). The hand derivation is
 -/
 
 /-- One field per carry-table cell family (§4.11). Output well-formedness is
-    the separate sentence `Ann.wf`. -/
+    the separate sentence `Ann.wf`. `w`, `r` and `kappa` are the
+    display-derived properties of `design/SCOPE.md` §3 (§4.21, §4.22): the
+    maximum stabilizer weight, the interaction radius relative to the supplied
+    layout, and the Tanner component count. -/
 inductive Field : Type where
   | n
   | k
   | d
   | dX
   | dZ
+  | w
+  | r
+  | kappa
   deriving Repr, DecidableEq
+
+/-- The fields whose carrier is the span (`spec/JUDGMENT_LAYER.md` §7.4): `n`,
+    `k` and the three distances. `w`, `r` and `kappa` are read off the display,
+    so a move that rewrites the display without changing the span (`P-REBASE`)
+    carries the first five and recomputes the last three. -/
+def Field.isSpan : Field → Bool
+  | .n | .k | .d | .dX | .dZ => true
+  | .w | .r | .kappa => false
 
 /-- An atom: a field value at one position of the evaluation chain. -/
 structure Atom where
@@ -216,11 +232,23 @@ inductive Ann : Type where
     `TRANSITIVITY` reading (`d(C)` unfolds to `min(d_X(C), d_Z(C))`), so the
     three distance fields are not independent. §4.11's instantiation base
     assigns the distance atoms only through card cells, and this slice derives
-    none of them outside skip's identity. -/
+    none of them outside skip's identity.
+
+    `w` and `kappa` read the display structurally (`Locality.maxWeight`,
+    `Locality.components`). `r` reads through the supplied measure, like `dX`
+    and `dZ`: the radius is a function of the state *and* the layout, and the
+    layout is ledger data supplied beside the state (`spec/JUDGMENT_LAYER.md`
+    §2d.1), so it enters through the same parameter that supplies the other
+    readings the calculus does not compute from the state alone. `withLayout δ
+    dMeasure` is the measure whose `r` is `Locality.radius δ`, the radius in
+    the layout `δ`; `judgment_soundness_withLayout` is soundness for it with no
+    hypothesis on `r`. -/
 def fieldValue (dMeasure : Field → CodeState → Nat) : Field → CodeState → Nat
   | .n, s => s.Q.length
   | .k, s => stateK s
   | .d, s => min (dMeasure .dX s) (dMeasure .dZ s)
+  | .w, s => Locality.maxWeight s
+  | .kappa, s => Locality.components s
   | f, s => dMeasure f s
 
 /-- The definitional unfolding §4.11's `TRANSITIVITY` argument relies on. -/
@@ -414,53 +442,52 @@ theorem eval_graft_eq {q : Nat} {sector : Sector} {ids : List Nat} {s t : CodeSt
 theorem eval_peel_eq {q : Nat} {tau : Sector} {r_id : Nat} {s t : CodeState}
     (h : Eval (Command.peel q tau r_id) s t) : t = peelState s q r_id := by
   cases h with
-  | peel _ _ _ _ hst _ => exact hst
+  | peel _ _ _ _ hst => exact hst
 
 theorem eval_puncture_eq {q : Nat} {s t : CodeState}
     (h : Eval (Command.puncture q) s t) : t = punctureState s q := by
   cases h with
-  | puncture _ hst _ => exact hst
+  | puncture _ hst => exact hst
 
 /-- The global instance (`T = Q` or `T = ∅`) of `E-LOCAL-HADAMARD`. -/
 theorem eval_hadamard_eq {T : List Nat} {s t : CodeState}
     (h : Eval (Command.hadamard T) s t) (hg : T.Perm s.Q ∨ T = []) :
     t = hadamardState s T := by
   cases h with
-  | hadamard _ hst _ => exact hst
-  | hadamardSplit hsub _ _ _ _ _ => exact absurd hg (not_perm_or_nil_of_properSubset hsub)
+  | hadamard _ hst => exact hst
+  | hadamardSplit hsub _ _ _ => exact absurd hg (not_perm_or_nil_of_properSubset hsub)
 
 /-- The split-subset instance (`0 < |T| < |Q|`). -/
 theorem eval_hadamardSplit_eq {T : List Nat} {s t : CodeState}
     (h : Eval (Command.hadamard T) s t) (hsplit : ProperSubset T s.Q) :
     t = splitHadamardState s T := by
   cases h with
-  | hadamard hg _ _ => exact absurd hg (not_perm_or_nil_of_properSubset hsplit)
-  | hadamardSplit _ _ hst _ _ _ => exact hst
+  | hadamard hg _ => exact absurd hg (not_perm_or_nil_of_properSubset hsplit)
+  | hadamardSplit _ _ hst _ => exact hst
 
 /-- Every hadamard derivation is the global instance or the split instance. -/
 theorem eval_hadamard_cases {T : List Nat} {s t : CodeState}
     (h : Eval (Command.hadamard T) s t) :
     ((T.Perm s.Q ∨ T = []) ∧ t = hadamardState s T) ∨
-    (ProperSubset T s.Q ∧ splitGuard s T = true ∧ t = splitHadamardState s T ∧
-      stateK t = stateK s) := by
+    (ProperSubset T s.Q ∧ splitGuard s T = true ∧ t = splitHadamardState s T) := by
   cases h with
-  | hadamard hg hst _ => exact Or.inl ⟨hg, hst⟩
-  | hadamardSplit hsub hguard hst _ hk _ => exact Or.inr ⟨hsub, hguard, hst, hk⟩
+  | hadamard hg hst => exact Or.inl ⟨hg, hst⟩
+  | hadamardSplit hsub hguard hst _ => exact Or.inr ⟨hsub, hguard, hst⟩
 
 theorem eval_rebase_eq {sector : Sector} {matrix : List (List Nat)} {s t : CodeState}
     (h : Eval (Command.rebase sector matrix) s t) : t = rebaseState s sector matrix := by
   cases h with
-  | rebase _ _ hst _ _ => exact hst
+  | rebase _ _ hst _ => exact hst
 
 theorem eval_extend_eq {delta : List Nat} {adds : List (Sector × List Nat)} {s t : CodeState}
     (h : Eval (Command.extend delta adds) s t) : t = extendState s delta adds := by
   cases h with
-  | extend _ hs' _ _ => exact hs'
+  | extend _ hs' _ => exact hs'
 
 theorem eval_cnotSwap_eq {U : List (List Bool)} {s t : CodeState}
     (h : Eval (Command.cnotSwap U) s t) : t = cnotSwapState s U := by
   cases h with
-  | cnotSwap _ hs' _ => exact hs'
+  | cnotSwap _ hs' => exact hs'
 theorem eval_split_eq {QA R : List Nat} {s t : CodeState}
     (h : Eval (Command.split QA R) s t) : t = deleteAll s R := by
   cases h with
@@ -477,10 +504,10 @@ theorem eval_decouple_eq {L : List Nat} {q : Nat} {A : List Sector} {gates : Lis
       cases hin with
       | seq h1 h2 =>
           cases h1 with
-          | extend _ hs1 _ _ =>
+          | extend _ hs1 _ =>
               subst hs1
               cases h2 with
-              | cnotSwap _ hs2 _ => exact hs2
+              | cnotSwap _ hs2 => exact hs2
 
 /-- Agreement of `peelSupport` with `graftSupport` on every surviving row of a
     valid `E-PEEL` evaluation (`spec/JUDGMENT_LAYER.md` §4): because `Eval.peel`
@@ -494,7 +521,7 @@ theorem peelSupport_eq_graftSupport_of_eval {q r_id r : Nat} {tau σ : Sector}
     (hne : r ≠ r_id) :
     peelSupport q S = graftSupport q tau σ S := by
   cases hstep with
-  | peel _ hex huniq _ _ _ =>
+  | peel _ hex huniq _ _ =>
       obtain ⟨row0, hrow0, hid0, hsec0, hq0⟩ := hex
       have hmem0 : row0 ∈ touchingRows s tau q :=
         List.mem_filter.mpr ⟨hrow0, decide_eq_true ⟨hsec0, hq0⟩⟩
@@ -578,6 +605,14 @@ structure MeasureMonotone (dMeasure : Field → CodeState → Nat) : Prop where
   add_le : ∀ (sector : Sector) (support : List Nat) (s t : CodeState),
     Eval (Command.addStab sector support) s t →
     dMeasure Field.dX s ≤ dMeasure Field.dX t ∧ dMeasure Field.dZ s ≤ dMeasure Field.dZ t
+  /-- The §2d.2 radius directions of deletion and addition, for the supplied
+      `r` reading. `measureMonotone_withLayout` proves them, from the
+      definitions, for the radius in any layout. -/
+  delete_r : ∀ (r : Nat) (s t : CodeState), Eval (Command.delete r) s t →
+    dMeasure Field.r t ≤ dMeasure Field.r s
+  add_r : ∀ (sector : Sector) (support : List Nat) (s t : CodeState),
+    Eval (Command.addStab sector support) s t →
+    dMeasure Field.r s ≤ dMeasure Field.r t
 
 /-- The same laws as a property of the measure alone: on a fixed namespace,
     shrinking both sector spans does not raise either sector distance. This is
@@ -589,9 +624,13 @@ def SpanMonotone (dMeasure : Field → CodeState → Nat) : Prop :=
     dMeasure Field.dX t ≤ dMeasure Field.dX s ∧ dMeasure Field.dZ t ≤ dMeasure Field.dZ s
 
 /-- A span-monotone measure satisfies the hypothesis: deletion and addition
-    produce the inclusions. -/
+    produce the inclusions. The `r` reading is a separate input: a measure that
+    reads no layout (`hr`, a constant `r`) satisfies the radius fields. -/
 theorem measureMonotone_of_spanMonotone {dMeasure : Field → CodeState → Nat}
-    (h : SpanMonotone dMeasure) : MeasureMonotone dMeasure where
+    (h : SpanMonotone dMeasure) (hr : ∀ s t : CodeState, dMeasure Field.r s = dMeasure Field.r t) :
+    MeasureMonotone dMeasure where
+  delete_r := fun _ s t _ => Nat.le_of_eq (hr t s)
+  add_r := fun _ _ s t _ => Nat.le_of_eq (hr s t)
   delete_le := fun r s t hstep => by
     have ht := eval_delete_eq hstep
     subst ht
@@ -609,6 +648,8 @@ theorem measureMonotone_of_spanMonotone {dMeasure : Field → CodeState → Nat}
 theorem measureMonotone_const (c : Nat) : MeasureMonotone (fun _ _ => c) where
   delete_le := fun _ _ _ _ => ⟨Nat.le_refl c, Nat.le_refl c⟩
   add_le := fun _ _ _ _ _ => ⟨Nat.le_refl c, Nat.le_refl c⟩
+  delete_r := fun _ _ _ _ => Nat.le_refl c
+  add_r := fun _ _ _ _ _ => Nat.le_refl c
 
 /-- The display size is a monotone measure: deletion drops a row, addition
     appends one. It is not a distance; it shows the hypothesis has models that
@@ -621,6 +662,35 @@ theorem measureMonotone_rowCount : MeasureMonotone (fun _ s => s.rows.length) wh
     rw [eval_add_eq hstep]
     simp only [addState, List.length_append, List.length_singleton]
     exact ⟨Nat.le_succ _, Nat.le_succ _⟩
+  delete_r := fun r s t hstep => by
+    rw [eval_delete_eq hstep]
+    exact List.length_filter_le _ _
+  add_r := fun sector support s t hstep => by
+    rw [eval_add_eq hstep]
+    simp only [addState, List.length_append, List.length_singleton]
+    exact Nat.le_succ _
+
+/-- The measure that reads `r` as the interaction radius in the layout `δ`
+    (`Locality.radius δ`, §2d.1) and every other field as `dMeasure`. The
+    layout is ledger data beside the state: it is a parameter here, as the
+    distance measure is. -/
+def withLayout (δ : Nat → Nat → Nat) (dMeasure : Field → CodeState → Nat) :
+    Field → CodeState → Nat
+  | .r, s => Locality.radius δ s
+  | f, s => dMeasure f s
+
+/-- The radius in any layout satisfies the radius fields of the hypothesis,
+    from the definitions (`Locality.radius_delete`, `Locality.radius_add`):
+    the §2d.2 directions need no hypothesis on the layout. -/
+theorem measureMonotone_withLayout (δ : Nat → Nat → Nat) {dMeasure : Field → CodeState → Nat}
+    (h : MeasureMonotone dMeasure) : MeasureMonotone (withLayout δ dMeasure) where
+  delete_le := h.delete_le
+  add_le := h.add_le
+  delete_r := fun _ _ _ hstep => (Locality.radius_delete δ hstep).2
+  add_r := fun _ _ _ _ hstep => by
+    show Locality.radius δ _ ≤ Locality.radius δ _
+    rw [Locality.radius_add δ hstep]
+    exact Nat.le_max_left _ _
 
 /-- Derivability of an annotation in the derivation of the chain as one closed
     term: the L3 rule inventory of
@@ -750,6 +820,42 @@ inductive Derives (dMeasure : Field → CodeState → Nat) (cs : List CodeState)
       (hstep : Eval (Command.addStab sector support) s t) :
       Derives dMeasure cs (Ann.le (AExpr.atom ⟨i, Field.d⟩)
         (AExpr.atom ⟨i + 1, Field.d⟩))
+  -- display-derived cells (§4.21, §4.22, `spec/JUDGMENT_LAYER.md` §7.4):
+  -- deletion lowers `w` and `r` and does not lower `κ`; addition raises `w`
+  -- and `r` and does not raise `κ`. `w` and `κ` are discharged from the
+  -- definitions (`Locality.maxWeight_delete`, `Locality.components_add_le`,
+  -- ...); `r` from `MeasureMonotone`, which `measureMonotone_withLayout`
+  -- discharges for the radius in any layout.
+  | instDeleteW (i r : Nat) (s t : CodeState)
+      (hi : cs[i]? = some s) (hj : cs[i + 1]? = some t)
+      (hstep : Eval (Command.delete r) s t) :
+      Derives dMeasure cs (Ann.le (AExpr.atom ⟨i + 1, Field.w⟩)
+        (AExpr.atom ⟨i, Field.w⟩))
+  | instAddW (i : Nat) (sector : Sector) (support : List Nat) (s t : CodeState)
+      (hi : cs[i]? = some s) (hj : cs[i + 1]? = some t)
+      (hstep : Eval (Command.addStab sector support) s t) :
+      Derives dMeasure cs (Ann.le (AExpr.atom ⟨i, Field.w⟩)
+        (AExpr.atom ⟨i + 1, Field.w⟩))
+  | instDeleteR (i r : Nat) (s t : CodeState)
+      (hi : cs[i]? = some s) (hj : cs[i + 1]? = some t)
+      (hstep : Eval (Command.delete r) s t) :
+      Derives dMeasure cs (Ann.le (AExpr.atom ⟨i + 1, Field.r⟩)
+        (AExpr.atom ⟨i, Field.r⟩))
+  | instAddR (i : Nat) (sector : Sector) (support : List Nat) (s t : CodeState)
+      (hi : cs[i]? = some s) (hj : cs[i + 1]? = some t)
+      (hstep : Eval (Command.addStab sector support) s t) :
+      Derives dMeasure cs (Ann.le (AExpr.atom ⟨i, Field.r⟩)
+        (AExpr.atom ⟨i + 1, Field.r⟩))
+  | instDeleteKappa (i r : Nat) (s t : CodeState)
+      (hi : cs[i]? = some s) (hj : cs[i + 1]? = some t)
+      (hstep : Eval (Command.delete r) s t) :
+      Derives dMeasure cs (Ann.le (AExpr.atom ⟨i, Field.kappa⟩)
+        (AExpr.atom ⟨i + 1, Field.kappa⟩))
+  | instAddKappa (i : Nat) (sector : Sector) (support : List Nat) (s t : CodeState)
+      (hi : cs[i]? = some s) (hj : cs[i + 1]? = some t)
+      (hstep : Eval (Command.addStab sector support) s t) :
+      Derives dMeasure cs (Ann.le (AExpr.atom ⟨i + 1, Field.kappa⟩)
+        (AExpr.atom ⟨i, Field.kappa⟩))
   | transit_le_le (x y z : AExpr)
       (h1 : Derives dMeasure cs (Ann.le x y)) (h2 : Derives dMeasure cs (Ann.le y z)) :
       Derives dMeasure cs (Ann.le x z)
@@ -1050,10 +1156,10 @@ theorem judgment_soundness (dMeasure : Field → CodeState → Nat)
       exact ⟨_, hj, hctxt _ (mem_of_getElem? hi)⟩
   | instDeleteWF i r s t hi hj hstep =>
       show ∃ s', cs[i + 1]? = some s' ∧ EncodingWellFormed s'
-      exact ⟨t, hj, wf_of_eval (by trivial) hstep (hctxt s (mem_of_getElem? hi))⟩
+      exact ⟨t, hj, wf_of_eval_delete hstep (hctxt s (mem_of_getElem? hi))⟩
   | instAddWF i sector support s t hi hj hstep =>
       show ∃ s', cs[i + 1]? = some s' ∧ EncodingWellFormed s'
-      exact ⟨t, hj, wf_of_eval (by trivial) hstep (hctxt s (mem_of_getElem? hi))⟩
+      exact ⟨t, hj, wf_of_eval_addStab hstep (hctxt s (mem_of_getElem? hi))⟩
   | instGraftWF i q sector ids s t hi hj hstep =>
       show ∃ s', cs[i + 1]? = some s' ∧ EncodingWellFormed s'
       exact ⟨t, hj, wf_graft_of_eval hstep (hctxt s (mem_of_getElem? hi))⟩
@@ -1101,6 +1207,35 @@ theorem judgment_soundness (dMeasure : Field → CodeState → Nat)
               min (dMeasure Field.dX t) (dMeasure Field.dZ t), ?_, ?_, by omega⟩
       · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
       · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+  | instDeleteW i r s t hi hj hstep =>
+      refine ⟨Locality.maxWeight t, Locality.maxWeight s, ?_, ?_,
+        (Locality.maxWeight_delete hstep).2⟩
+      · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+      · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
+  | instAddW i sector support s t hi hj hstep =>
+      refine ⟨Locality.maxWeight s, Locality.maxWeight t, ?_, ?_, ?_⟩
+      · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
+      · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+      · rw [Locality.maxWeight_add hstep]; exact Nat.le_max_left _ _
+  | instDeleteR i r s t hi hj hstep =>
+      refine ⟨dMeasure Field.r t, dMeasure Field.r s, ?_, ?_, hmono.delete_r r s t hstep⟩
+      · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+      · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
+  | instAddR i sector support s t hi hj hstep =>
+      refine ⟨dMeasure Field.r s, dMeasure Field.r t, ?_, ?_,
+        hmono.add_r sector support s t hstep⟩
+      · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
+      · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+  | instDeleteKappa i r s t hi hj hstep =>
+      refine ⟨Locality.components s, Locality.components t, ?_, ?_,
+        Locality.components_delete_ge (hctxt s (mem_of_getElem? hi)) hstep⟩
+      · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
+      · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+  | instAddKappa i sector support s t hi hj hstep =>
+      refine ⟨Locality.components t, Locality.components s, ?_, ?_,
+        Locality.components_add_le hstep⟩
+      · simp only [aexprValue, atomValue, hj, Option.map_some, fieldValue]
+      · simp only [aexprValue, atomValue, hi, Option.map_some, fieldValue]
   | transit_le_le x y z h1 h2 ih1 ih2 =>
       obtain ⟨v, w, hxv, hyw, hvw⟩ := ih1
       obtain ⟨w2, u, hyw2, hzu, hw2u⟩ := ih2
@@ -1279,11 +1414,23 @@ theorem judgment_soundness (dMeasure : Field → CodeState → Nat)
       rw [eval_decouple_eq hstep]
       exact hrow
 
+/-- Soundness with the radius read in a supplied layout `δ` (§2d): the `r`
+    rows hold of `Locality.radius δ` with no hypothesis on `δ`, and the
+    distance rows still discharge against `MeasureMonotone` of the distance
+    measure. The `w` and `κ` rows read the display and need no hypothesis in
+    either form. -/
+theorem judgment_soundness_withLayout (δ : Nat → Nat → Nat)
+    (dMeasure : Field → CodeState → Nat) (hmono : MeasureMonotone dMeasure)
+    (cs : List CodeState) (hctxt : WellFormedContext cs) (hchain : Chain cs) :
+    ∀ a, Derives (withLayout δ dMeasure) cs a → Models (withLayout δ dMeasure) cs a :=
+  judgment_soundness (withLayout δ dMeasure) (measureMonotone_withLayout δ hmono) cs hctxt hchain
+
 /-! ## Deriving the context from the input state -/
 
 /-- A chain whose every step is a graft-free command (`GraftFree`): the
     well-formedness of its states follows from that of its head through
-    `wf_of_eval`. -/
+    `wf_of_eval` (`GraftFreeChain.wellFormedContext`,
+    `EvalWellFormedness.lean`). -/
 inductive GraftFreeChain : List CodeState → Prop where
   | single (s : CodeState) : GraftFreeChain [s]
   | cons {m : Command} {s t : CodeState} {cs : List CodeState}
@@ -1295,42 +1442,7 @@ theorem GraftFreeChain.toChain {cs : List CodeState} (h : GraftFreeChain cs) : C
   | single s => exact Chain.single s
   | cons _ hstep _ ih => exact Chain.cons hstep ih
 
-/-- The FD1 context of §4.11 from the input state alone, on any chain,
-    through `wf_of_eval_all`. -/
-theorem Chain.wellFormedContext {cs : List CodeState} (h : Chain cs)
-    (hhead : ∀ s, cs.head? = some s → EncodingWellFormed s) : WellFormedContext cs := by
-  induction h with
-  | single s =>
-    intro x hx
-    rw [List.mem_singleton] at hx
-    rw [hx]
-    exact hhead s rfl
-  | @cons m s t cs' hstep _ ih =>
-    have hs : EncodingWellFormed s := hhead s rfl
-    have ht : EncodingWellFormed t := wf_of_eval_all hstep hs
-    have ih' := ih (fun x hx => by
-      rw [← Option.some.inj hx]
-      exact ht)
-    intro x hx
-    rcases List.mem_cons.mp hx with hxs | hx'
-    · rw [hxs]
-      exact hs
-    · exact ih' x hx'
 
-/-- The graft-free special case, kept for the worked example. -/
-theorem GraftFreeChain.wellFormedContext {cs : List CodeState} (h : GraftFreeChain cs)
-    (hhead : ∀ s, cs.head? = some s → EncodingWellFormed s) : WellFormedContext cs :=
-  h.toChain.wellFormedContext hhead
-
-/-- Soundness from the input state's well-formedness alone, on any chain: the
-    chain hypothesis of `judgment_soundness` is then FD1's hypothesis on the
-    input, and every later state's well-formedness is derived rather than
-    assumed. -/
-theorem judgment_soundness_of_head (dMeasure : Field → CodeState → Nat)
-    (hmono : MeasureMonotone dMeasure) (cs : List CodeState)
-    (hchain : Chain cs) (hhead : ∀ s, cs.head? = some s → EncodingWellFormed s) :
-    ∀ a, Derives dMeasure cs a → Models dMeasure cs a :=
-  judgment_soundness dMeasure hmono cs (hchain.wellFormedContext hhead) hchain
 
 /-!
 ## A worked example: two instantiations compose across one evaluation site
@@ -1487,26 +1599,5 @@ theorem graftFreeChain_twoDeletes :
   GraftFreeChain.cons (by trivial) eval_delete_1_twoDeleteState
     (GraftFreeChain.cons (by trivial) eval_delete_2_of_deleteState (GraftFreeChain.single _))
 
-/-- The two well-formedness cells at the two evaluation sites, and the
-    composed `n` sentence, from the input state's well-formedness alone: the
-    intermediate and final states' well-formedness is derived by
-    `wf_of_eval`, not supplied. -/
-theorem models_two_step_of_head (dMeasure : Field → CodeState → Nat)
-    (hmono : MeasureMonotone dMeasure) :
-    Models dMeasure [twoDeleteState, deleteState twoDeleteState 1,
-      deleteState (deleteState twoDeleteState 1) 2]
-      (Ann.eq (AExpr.atom ⟨2, Field.n⟩) (AExpr.atom ⟨0, Field.n⟩)) ∧
-    Models dMeasure [twoDeleteState, deleteState twoDeleteState 1,
-      deleteState (deleteState twoDeleteState 1) 2] (Ann.wf 2) := by
-  have hhead : ∀ s, [twoDeleteState, deleteState twoDeleteState 1,
-      deleteState (deleteState twoDeleteState 1) 2].head? = some s → EncodingWellFormed s := by
-    intro s hs
-    rw [← Option.some.inj hs]
-    exact encodingWellFormed_twoDeleteState
-  refine ⟨?_, ?_⟩
-  · exact judgment_soundness_of_head dMeasure hmono _ graftFreeChain_twoDeletes.toChain hhead _
-      (derives_two_step_n dMeasure)
-  · exact judgment_soundness_of_head dMeasure hmono _ graftFreeChain_twoDeletes.toChain hhead _
-      (Derives.instDeleteWF 1 2 _ _ rfl rfl eval_delete_2_of_deleteState)
 
 end CodeCalculus

@@ -57,9 +57,12 @@ constructor, and cell inventory of a release are pinned by its software tag
 example `stdCSS-3` / `v0.3.2`.
 
 The current release line is `stdCSS-3`: software `v0.3.0` (tagged
-2026-11-20), `v0.3.1` (tagged 2026-11-23), and `v0.3.2` (tagged 2026-11-27)
-publish it. The next patch is selected as `v0.3.3` on the same line; its
-release date is unset (§8).
+2026-11-20), `v0.3.1` (tagged 2026-11-23), `v0.3.2` (tagged 2026-11-27), and
+`v0.3.3` (tagged 2026-12-06) publish it. The next release is selected as
+`v0.4.0`, a MINOR release on the same line that opens no ordinal, because the
+carry tightenings T1–T4 change the intervals emitted for existing inputs
+(§5.3d). It is prepared (2026-12-15; §5, §5.3e), also publishes line
+`stdStab-1` for the first time, and its release date is unset (§8).
 `v0.2.0` was tagged 2026-11-17
 and `v0.1` shipped at commit `078cab2` on 2026-11-02. `MVP` remains an alias
 for the historical `stdCSS-1` baseline. The release table records all axis
@@ -235,6 +238,53 @@ metatheorem whose `discharged-through` reads the current ordinal covers
 exactly the instances named in its disposition
 ([`OBLIGATIONS.md`](OBLIGATIONS.md), *Re-discharge status of metatheorems*).
 
+### 4.3 Lines, and the embedding relation from `stdCSS-3` to `stdStab-1`
+
+There are two lines.
+
+| Line | State model | Authority |
+| --- | --- | --- |
+| `stdCSS` | phase-insensitive standard CSS, $C=(Q,X,Z,\mathsf{pres},\mathsf{used})$ | [`STATE_MODEL.md`](STATE_MODEL.md) §1–§5 |
+| `stdStab` | two disjoint sorts: the CSS sort, which is the `stdCSS-3` state model unchanged, and the signless stabilizer sort $T=(Q,S,\mathsf{pres},\mathsf{used})$ | [`STATE_MODEL.md`](STATE_MODEL.md) §7 |
+
+`stdStab-1` is a new line under the first row of §4.1, not an ordinal of
+`stdCSS`. It is therefore **not** a conservative extension of `stdCSS` in the
+[`VOCABULARY.md`](VOCABULARY.md) sense, which is reserved for changes within a
+line. Its operation set is every `stdCSS-3` command and expression constructor
+on the CSS sort, read unchanged, plus the two cross-sort commands
+`X-SYMPLECTIC-DOUBLE` (stabilizer → CSS) and `X-SYMPLECTIC-HALVE`
+(CSS → stabilizer) ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10). The four
+stabilizer-sort kernel rules (`C-SKIP`, `C-DELETE-CHECK`, `C-ADD-CHECK`,
+`C-DIRECT-SUM` read on the stabilizer sort,
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2) are admitted to
+this line by the maintainer decision of 2026-12-11, recorded in the decision log. A stabilizer-sort state is entered only by `shalve` and
+left only by `sdouble`; between them the kernel rules stay on the stabilizer
+sort.
+
+**The embedding relation $\iota$ (versioned artifact, `stdCSS-3` →
+`stdStab-1`).** $\iota(C)$ has the same $Q$ and $\mathsf{used}$ as $C$, and
+the Pauli row $(\mathit{id}, s, \varnothing)$ for each $X$ row
+$(\mathit{id}, s)$ and $(\mathit{id}, \varnothing, s)$ for each $Z$ row, in
+display order. $\iota$ is a relation between states of the two lines, not a
+command: no term of either line evaluates by it
+([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10).
+
+| Item | Statement | Evidence |
+| --- | --- | --- |
+| E0 | **conservativity over the CSS fragment**: for every command $m$ built from `stdCSS-3` commands and sequencing, and CSS states $s, s'$, the two-sorted relation relates $s$ to $s'$ by $m$ iff `Eval` does; such an $m$ never yields a stabilizer-sort state from a CSS state | Lean, `xeval_cssOnly_iff`, `xeval_cssOnly_css`, `xeval_cssOnly_not_stab` |
+| E1 | J1$(\iota C) \iff$ I1$(C)$, on a repeat-free $Q$ with repeat-free supports inside it | Lean, `j1_embedCSS_iff` |
+| E2 | J2$(\iota C) \iff$ I2$(C)$, on repeat-free identifiers | hand, [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 item (7), §4.92 (6); Lean, `j2_embedCSS_iff` |
+| E3 | $n$ and $\mathsf{used}$ unchanged; $k(\iota C) = k(C)$ on a repeat-free $Q$ | Lean, `embedCSS_Q`, `embedCSS_used`, `embedCSS_k` |
+| E4 | $d(\iota C) = \min(d_X(C), d_Z(C))$, with $+\infty$ for a sector without logicals | hand, [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 item (10), §4.92 (7); Lean, `embedCSS_pauliDist` |
+| E5 | injective on states whose rows have nonempty supports, so on I2 states | Lean, `embedCSS_injective` |
+| E6 | not injective without E5's condition: an empty $X$ row and an empty $Z$ row have one image | Lean, `embedCSS_not_injective` |
+
+E0 is what makes `stdStab-1` safe to add beside `stdCSS-3`: no `stdCSS-3`
+derivation is added, removed or altered by the second sort, and the audited
+`Eval`, `denote` and their theorems are not edited. Every item E0–E6 is
+mechanized (`StabilizerSort.lean`, `StabilizerEmbedding.lean`). A change to
+$\iota$ is a change to this artifact and takes a new `stdStab` ordinal.
+
 ## 5. Release table
 
 Per release: its four-axis pin, operation set, and the obligations and gates it
@@ -250,6 +300,8 @@ discharged.
 | `stdCSS-3` / `v0.3.1` | phase-insensitive standard CSS (`stdCSS-3` state model) | the `stdCSS-3` / `v0.3.0` row's set plus the inventory of §5.2: published in `v0.3.0` but missing from that row, `C-COLUMN-CNOT`, `L-MAPPING-CONE`, `L-EMPTY`, `L-FREE`, `A-PULLBACK`, `A-PUSHOUT`, and the sector-split `C-DELETE-CHECK` price cells; published in `v0.3.1`, `L-PAIR-PARTITION`, `PP-SCALE`, nonabelian group inputs for `L-LIFTED`, `L-GROUP-ALGEBRA`, and `L-BALANCED`, and the conditional constructor distance cells with witness lifting | Gates 0–6 ratified (2026-11-19); `discharged-through` at `stdCSS-3` for every metatheorem, covering the inventory each disposition names; for the §5.2 inventory, what each item has and lacks under §4.2 is recorded item by item in §5.2, under a transitional clause ([`OBLIGATIONS.md`](OBLIGATIONS.md), *Re-discharge status of metatheorems*) | Recorded 2026-11-24 by maintainer decision: everything published in a `v0.3.x` tag is `stdCSS-3`. The `v0.3.0` row is not edited; this row completes its inventory. Gate 7 unchecked by design. |
 | `stdCSS-3` / `v0.3.2` | phase-insensitive standard CSS (`stdCSS-3` state model) | the `stdCSS-3` / `v0.3.1` row's set plus the §5.3 inventory: `E-SPLIT` separating deletion (`split(Q_A; R)`), split-subset `E-LOCAL-HADAMARD` ($\varnothing \subsetneq T \subsetneq Q$), coset inputs for `L-LIFTED` ($\mathrm{lift}_{G;H}(A, B)$), the `E-EXTEND` distance-loss conditional cell, and the frame-reading gate-realization predicates (`preserves_U(C \| F)`, `phase_U(C \| F) = z`, `image_U(C; e) ≡ P`, `addresses_U(C; F, A)`) and any-angle `C-ADD-CHECK` cell (`JUDGMENT_LAYER.md` §2h Rows C–F), together with the `open` completeness obligation `OBL-ELEMENTARY-COMPLETENESS` | Gates 0–7 ratified (Gate 7 for `stdCSS-3`, 2026-11-26); §5.2 transitional clause retired (all `v0.3.x` inventory items meet §4.2, including `Command.cnotSwap`); four rank axioms of `L-HGP`/`A-PRODUCT` proved in `ClosedK.lean` (no Lean axioms remain, `AXIOMS.md`); `discharged-through` remains at `stdCSS-3` on the §4.40 / §5.2–§5.3 inventory; Rows C–F stand on dated hand derivations (§4.37 Lemmas 5–11, not mechanized, not yet covered by §4.40 metatheorem dispositions); `OBL-ELEMENTARY-COMPLETENESS` remains `open` | Prepared 2026-11-26 by maintainer decision: ships as `v0.3.2` (`stdCSS-3`), folding the items formerly staged for `stdCSS-4` into `stdCSS-3` as additive shape changes under §4.1 (*Fold*), with the fold records of §5.3. Also ships external code ingestion (`REPRESENTATION.md` §9), pruning-tree distance certificates, formal challenge-certificate generation, `L-TANNER`/`L-TILE` `k` bounds and no-go theorems, `W25`–`W29` Lean replays, planner applicability/canonical-key/layout-provider tooling, and the asserted stress battery. Tagging and publishing remain maintainer-only. |
 | `stdCSS-3` / `v0.3.3` | phase-insensitive standard CSS (`stdCSS-3` state model) | the `stdCSS-3` / `v0.3.2` row's set plus the §5.3a inventory (`E-PUNCTURE` hole-price conditional cell, `L-BRUHAT`, `L-MONOMIAL`, `L-BOOTSTRAP`, `L-SHEAF`, `L-CLIFFORD-IMAGE`, `P-RELABEL`, `E-DECOUPLE`, and the CSS-preserving `A-QUOTIENT` instance) and the §5.3b additive fold (`OBL-ELEMENTARY-CODE-REACHABILITY`) | Gates 0–7 ratified (Gate 7 for `stdCSS-3`, 2026-11-26); `discharged-through` remains at `stdCSS-3` on the §4.40 / §5.2–§5.3 inventory (no `discharged-through` value advances); `OBL-ELEMENTARY-CODE-REACHABILITY` proved by hand derivation (§4.59) and Lean (`Reachability.lean`), while v0.3.2's `OBL-ELEMENTARY-COMPLETENESS` stays retained unchanged and `false` (`empty_needs_skip`); HGP family-internal transition completeness `false`, lifted/balanced `open`, `≡`-exact reachability `false`, no judgment completeness; Rows C–F re-discharge audit remains owed; `OBL-BRUHAT-MONOMIAL-BOOTSTRAP`, `OBL-PUNCTURE-HOLE-PRICE`, `E-DECOUPLE` distance window, and `A-QUOTIENT` CSS instance remain hand-derived only where noted in §5.3a and `OBLIGATIONS.md` | Prepared 2026-12-02 (release date unset): ships as `v0.3.3` (`stdCSS-3`), folding `OBL-ELEMENTARY-CODE-REACHABILITY` as an additive shape change under §4.1 (*Fold*, §5.3b) and promoting the §5.3a patch-level inventory into the release row. Also ships Lean `Derives.toExt` translation (`ext_judgment_soundness_of_term`), `C-COLUMN-CNOT` and Gate 6 well-formedness (`Gate6WellFormedness.lean`, `CnotWellFormedness.lean`), `GateRealization.lean` Row A/C–E checks, `extend_loss_transformer_sound`, no `native_decide` (`AxiomAudit.lean`), `lean_obligation_coverage.py`, cyclic-polynomial `L-GROUP-ALGEBRA` presentation, CSS-vs-stabilizer entry contract, parent-pool lower-bound transport, collision-aware staging and certificate mode, documented verifier hook (`deep_verify=True` warning), layout carry/routing/octilinear/A* metrics, and partial planner reach and board objective.  Completed 2026-12-06: also ships the §5.3c `E-GLUE` upper-endpoint erratum (consumer, spec and Lean: upper endpoints only from witnesses validated in the child), the fixes found by the pre-release discovery campaigns (planner `k = 0` refusal, uniform diagnostics and verifier cache, quotient actions from a declared symmetry, compositional glue relabelling and pushout refusals, concatenation predictions, seeders, label-invariant layout provider, export provenance, challenge verifier adapter, refusal of an empty board snapshot), the frontier search with yield-weighted allocation and a board-seeded neighbourhood source, and the removal of development-process references from the shipped tree. Tagging and publishing remain maintainer-only. |
+| `stdStab-1` (new line; no software tag) | two sorts: the `stdCSS-3` CSS sort unchanged, and the signless stabilizer sort $T=(Q,S,\mathsf{pres},\mathsf{used})$ with J1–J5 ([`STATE_MODEL.md`](STATE_MODEL.md) §7); embedding relation $\iota$ from `stdCSS-3` (§4.3) | every `stdCSS-3` operation on the CSS sort, plus `X-SYMPLECTIC-DOUBLE` (`sdouble`, stabilizer → CSS) and `X-SYMPLECTIC-HALVE` (`shalve(π)`, CSS → stabilizer), both admitted at `state-sound` (2026-12-11) and moved through `contract-stated` to `contract-proved` (maintainer decision of 2026-12-13; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.101, under its restrictions); the four stabilizer-sort kernel rules, admitted at `transition-defined` and recorded at `state-sound` (maintainer decision of 2026-12-11), then moved to `contract-stated` and to `contract-proved` (maintainer decisions of 2026-12-12; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.95) | E0 (conservativity over the CSS fragment) and E1–E6 in Lean; output well-formedness of both moves in Lean and by hand (`OPERATIONAL_SEMANTICS.md` §4.83); the sign facts that license the signless sort in Lean (`StabilizerSigns.lean`); the stabilizer-sort kernel's output well-formedness, $n$ and $k$, sequencing across sorts, interval soundness of both moves and the weight cells $w' \le 2w$, $w' \le w_X$ in Lean and by hand (§4.92); the kernel's Pauli-distance and weight cells and $w \le w'$ under doubling (§4.94); the metatheorem re-discharge over the stabilizer-sort kernel (§4.95: `OBL-JUDGMENT-SOUNDNESS` for its unconditional inventory, `OBL-JUDGMENT-TRANSPORT` for single-polarity chains, the partial-inverse and direct-sum laws and the deletion clause of `OBL-FRAME-LAW`, every other metatheorem derived in §4.92 or explicitly restricted); `stdCSS-3` `discharged-through` values cover the CSS sort only and none moves; the two cross-sort commands lie outside every restricted fragment (§4.92 (9)), and their own re-discharge audit on line `stdStab-1` and the Pauli-model bridge in the finite operator model are §4.101 (2026-12-13); `OBL-STDSTAB-1-CONTRACT` is `proved` (maintainer decision of 2026-12-13, the $\mathbb{C}$ instance by hand) | **Prepared 2026-12-11 by maintainer decision (decision log, 2026-12-11, line `stdStab-1` and the symplectic moves); not tagged.** Owed before either move went above `state-sound`: `OBL-STDSTAB-1-CONTRACT` ([`OBLIGATIONS.md`](OBLIGATIONS.md)), `proved` by the maintainer decision of 2026-12-13. Tagging and publishing remain maintainer-only. |
+| `stdCSS-3` / `v0.4.0` | phase-insensitive standard CSS (`stdCSS-3` state model); also the first tag of line `stdStab-1` (row above, §4.3) | the `stdCSS-3` / `v0.3.3` row's set, with the carry tightenings T1–T4 (§5.3d) and the `homotopy_transport` certificate cell (§5.3e); on line `stdStab-1`, the operation set of the row above at its recorded rungs | Gates 0–7 ratified; `discharged-through` remains at `stdCSS-3` on the §4.40 / §5.2–§5.3 inventory and none moves; the §5.3e folds: observational equivalence of commands (§1b and its metatheorems, hand and Lean, with the restrictions each section states) and `OBL-CONSTRAINED-REACHABILITY` (`open`: structural clauses `proved`, distance clause `open`); T1–T3 soundness in Lean, T4 by hand (§4.84); `L-BALANCED` transition completeness `open` (`proved` under the capacity bound on at most four qubits, `empirical` on five); `OBL-HOMOTOPY-TRANSPORT` by hand derivation only; the re-discharge audit naming the two folds remains owed | **Prepared 2026-12-15 (release date unset):** ships as `v0.4.0`, a MINOR release of `stdCSS-3` that opens no ordinal, because T1–T4 change the intervals emitted for existing inputs (§5.3d). Folds observational equivalence of commands and constrained reachability by the maintainer decisions of 2026-12-15 (§5.3e), and publishes line `stdStab-1`, whose machine side is opt-in. Also ships the frontier search's targets, verification ladder, lineage, lower endpoints and checkpoints, the stabilizer-sort search, exact layout transport, and the removal of development-process references from the shipped tree. Tagging and publishing remain maintainer-only. |
 
 **Dated note (2026-11-14).** The `stdCSS-3` / `v0.2.0` release
 row above is **prepared but not tagged** ("prepare but do not tag"): it stages
@@ -686,10 +738,10 @@ productions of the nonabelian inputs for `L-LIFTED`, `L-GROUP-ALGEBRA`, and
   `seq_assoc_fwd`/`bwd`, `eval_cnotSwap_skip_left`/`right`, `StepChain`,
   `Derives.genCnotSwap`, and `ext_judgment_soundness_of_term`
   (`instCnotSwapN`, `instCnotSwapK`, `instCnotSwapWF`, `genCnotSwap`) cover
-  it, with an explicit well-formedness qualification: `Eval.cnotSwap` takes
-  `EncodingWellFormed s'` as a premise, so `wf_of_eval_all` and
-  `instCnotSwapWF` cover `Command.cnotSwap` through the well-formedness
-  premise its transition carries (a premise restatement), and `eval_cnotSwap_k` uses the derivation `wf_cnotSwapState` and not that premise; the theorem that an invertible column map $U$ preserves I1–I5 is mechanized as `wf_cnotSwapState` (`lean/CodeCalculus/CnotWellFormedness.lean`), with the introduction lemma `eval_cnotSwap_of_wf`.
+  it. `Eval.cnotSwap` carries no output well-formedness premise (question
+  Q1, `OPERATIONAL_SEMANTICS.md` §4.85): `wf_of_eval_all`,
+  `instCnotSwapWF` and `eval_cnotSwap_k` read the child's well-formedness
+  through the derivation `wf_cnotSwapState`; the theorem that an invertible column map $U$ preserves I1–I5 is mechanized as `wf_cnotSwapState` (`lean/CodeCalculus/CnotWellFormedness.lean`), with the introduction lemma `eval_cnotSwap_of_wf`.
 
 **Conditional cells.** The sector-split `C-DELETE-CHECK` price cells are
 covered by the `C-DELETE-CHECK` case of `OBL-PRICED-INTERVAL-SOUNDNESS`
@@ -766,10 +818,10 @@ The `stdCSS-3` / `v0.3.2` row of §5 records them.
      are those of the regular lift.
   5. Not applicable: this is not a cell.
   6. The dispositions are in `OBLIGATIONS.md`, *Re-discharge status of
-     metatheorems*. The instance is covered by hand derivation only and lies
-     outside every Lean `StateExpr` theorem.
+     metatheorems*. The instance is covered by the hand derivation and by the
+     `StateExpr.liftCoset` cases of the Lean `StateExpr` theorems.
 
-  No Lean counterpart exists (`OBL-COSET-LIFT-INPUTS`, *Owed*).
+  The Lean counterpart is `CosetLift.lean` (`OBL-COSET-LIFT-INPUTS`).
 
 - **Split-subset `E-LOCAL-HADAMARD`** (2026-11-26). This is a
   widened input domain of the existing command `hadamard(T)`: it admits
@@ -935,8 +987,18 @@ release date and tag remain unset).
      `evalExpr_unique`, `wf_of_evalExpr` and the $n$ rows of
      `ext_judgment_soundness_of_term`.
 
-  The commutation implications and $k = |\Gamma|$ are hand-derived only
-  (`OBL-BRUHAT-MONOMIAL-BOOTSTRAP`, *Owed*).
+  The `L-BRUHAT` commutation implication is mechanized on a certified class
+  of finite Coxeter matrices, every finite crystallographic type of rank at
+  most three, $A_4$, and $D_4$, $B_4$, $C_4$, $F_4$ and $A_5$ in one labelling each
+  (`bruhat_naturalCommute_certified`, `OPERATIONAL_SEMANTICS.md` §4.79,
+  §4.88 and §4.96), and on every labelling of those types
+  (`bruhat_naturalCommute_relabelCertified`, §4.100), and hand-derived only
+  outside them, an accepted boundary of v1.0.0 tracked separately
+  (`OBL-BRUHAT-MONOMIAL-BOOTSTRAP`, *Boundary*; maintainer decision
+  2026-12-13). The `L-MONOMIAL` and
+  `L-BOOTSTRAP` implications and $k = |\Gamma|$ are mechanized
+  (`monomial_naturalCommute`, `bootstrap_naturalCommute`, `monomialState_k`;
+  `OPERATIONAL_SEMANTICS.md` §4.71).
 
 - **`L-SHEAF` sheaf / cohomological constructor** (2026-11-27).
   This is a new expression constructor of an existing form (§4.1, axis 2,
@@ -1096,13 +1158,185 @@ The record under §4.1:
    (`AxiomAudit.lean`). This is evidence, not a proof of calculus soundness.
 5. *Covered:* no `discharged-through` value moves.
 
-## 5.4 Candidate next ordinal (`stdCSS-4` / `v0.4.0`)
+## 5.3d Carry tightenings T1–T4 classified for `v0.4.0`
 
-No items are currently staged for `stdCSS-4` / `v0.4.0`: by maintainer
+**Maintainer decision (2026-12-12; recorded in the decision log; takes effect
+when the pull request that carries it is merged).** The four carry
+tightenings T1–T4 admitted on 2026-12-11
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.84) are folded into
+`stdCSS-3`: no new ordinal opens, since each tightened cell is an instance of
+an existing cell format. The next software release is nevertheless a
+**MINOR** release, `v0.4.0`, rather than a PATCH, because the tightenings
+change the intervals the consumer emits for existing inputs.
+
+The record under §4.1:
+
+1. *Row:* inventory, on axis 3. The tightened `E-GRAFT`, `E-PUNCTURE`, and
+   `C-ADD-CHECK` cells and the sector-upper clause of the reduced-product
+   closure ([`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2b, §8.8) are
+   instances of existing cell formats with existing statuses; no judgment
+   form, predicate, evidence status, claim shape, grammar form, metatheorem
+   statement, or state-model clause is added or changed.
+2. *What changed:* every emitted interval is contained in the one emitted
+   before for the same sound input, and for some existing inputs strictly
+   (for example a graft child's lower endpoints now start at $2$). A consumer
+   that compares emitted intervals across releases sees different output, so
+   the software label is MINOR (§8) although the ordinal stays.
+3. *Evidence:* the hand derivations of §4.84 (soundness for every sound input,
+   monotonicity, attainment), the Lean soundness theorems for T1–T3
+   (`lean/CodeCalculus/CarryTightenings.lean`), and the consumer tests. This
+   is evidence, not a proof of calculus soundness.
+4. *Covered:* no `discharged-through` value moves.
+
+## 5.3e `stdCSS-3` inventory, folds, and classification for `v0.4.0`
+
+**Maintainer decisions (2026-12-15; recorded in the decision log; take
+effect when the pull request that carries them is merged).** Every change
+merged after the `v0.3.3` tag is classified below by the §4.1 table. Two
+additive shape changes are folded into `stdCSS-3`, so no ordinal opens; the
+software label is MINOR because of §5.3d. Line `stdStab-1` (§4.3) is first
+published by `v0.4.0`.
+
+**Inventory admitted under §4.2.** The `homotopy_transport` certificate cell
+was admitted on 2026-12-13, after the `v0.3.3` tag; its record, first written
+under §5.3a, belongs here and is moved unchanged:
+
+- **`homotopy_transport` certificate cell** (2026-12-13):
+  a new conditional judgment cell (`JUDGMENT_LAYER.md` §2p) of the existing
+  conditional format, admitted by dated maintainer decision. It transports
+  a sourced sector lower bound from a reference state $A$ to a target
+  ledger for $B$ under a recomputed Lemma 1/Lemma 2 premise
+  (`OPERATIONAL_SEMANTICS.md` §4.99). The §4.2 items are met as follows:
+  1. No taxonomy ID, production, or update-ownership row is added, because
+     the cell is not an operation or constructor: it moves no state, has
+     no term or `Eval` step, and leaves $C=(Q,X,Z,\mathsf{pres},
+     \mathsf{used})$ unchanged — the judgment-layer shape of §2h/§2j under
+     `TAXONOMY.md` §3.8. The consumer input is keyed `homotopy_transport`
+     in `conditional_inputs`, with no `interval_rules` key.
+  2. No §2 card applies (no transition); the dated hand derivation is
+     §4.99, and output well-formedness is not applicable because no state
+     is produced.
+  3. The consumer rule is a deterministic function of the ledger, the
+     target display, and the certificate: the premise and the weights are
+     recomputed from the display and the matrices, the raised endpoint is
+     a `max`, and the rule reads no `steps`. It is not a command, so
+     `OBL-SKIP-IDENTITY` has no instance to discharge.
+  4. The carry rows are in `JUDGMENT_LAYER.md` §2b (the certificate row),
+     §2c (typed input), and §2p (the cell); upper endpoints are recorded
+     as not transporting, never left blank.
+  5. The format is the existing conditional-cell format with the existing
+     evidence status `conditional`; the hypothesis is named as a priced
+     input (`homotopy_transport`, `OBL-PRICED-INPUT-SEMANTICS` extended,
+     `JUDGMENT_LAYER.md` §2c). Only the reference lower bound $\ell_A$ is
+     trusted; the premise and weights are computed.
+  6. The instance lies outside every restricted fragment: it is neither a
+     command nor an expression constructor, so it is outside
+     `OBL-JUDGMENT-SOUNDNESS`, `OBL-JUDGMENT-TRANSPORT` and the core slice
+     of `OBL-PRICED-INTERVAL-SOUNDNESS`, and no `discharged-through` value
+     moves. It is covered by hand derivation only, under
+     `OBL-HOMOTOPY-TRANSPORT` (§4.99). No Lean statement is added.
+
+The tightened `E-GRAFT`, `E-PUNCTURE` and `C-ADD-CHECK` cells and the
+sector-upper clause of the reduced-product closure are instances of existing
+cell formats (§5.3d). No taxonomy ID, production, or update-ownership row is
+added on `stdCSS-3`.
+
+**Fold 1: observational equivalence of commands.** The fold record under
+§4.1:
+
+1. *Row:* new metatheorems, on axis 4. The relation $\cong$
+   ([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §1b) and the
+   results about it: the sound laws (§4.66), congruence, a missing law and
+   the decidable deletion-only and addition-only fragments (§4.69), deciding
+   failure and a finite-probe reduction (§4.73), decidability of $\cong$ on
+   the kernel fragment (§4.78, Theorem 8), normal forms, complete
+   axiomatizations and syntactic side conditions for law schemata (§4.91),
+   and the incompleteness of Variant B schemata (§4.98).
+2. *Why additive:* $\cong$ is defined from `Eval` and $\equiv$ as they
+   stand; it is not an assertion-language predicate and is read by no
+   judgment. No existing derivation, judgment form, predicate, evidence
+   status, claim shape, grammar form, or state-model clause changes, and no
+   existing metatheorem changes its statement.
+3. *Evidence:* the dated hand derivations of §4.66, §4.69, §4.73, §4.78,
+   §4.91 and §4.98; in Lean, `CommandEquivalence.lean`,
+   `EquivalenceLaws.lean`, `KernelDecision.lean`, the `KernelEquiv*` modules
+   (Theorem 8), `KernelAxiomatization.lean`, `KernelBoundedLaws.lean`,
+   `KernelSchemata.lean`, `KernelSwapFamily.lean` and
+   `KernelParityFamily.lean`, with the restrictions each section states.
+   Decidability is a theorem, not a practical procedure.
+4. *Covered:* no `discharged-through` value is read as covering $\cong$.
+5. *Owed:* the §4 re-discharge audit that names $\cong$ in a metatheorem
+   disposition.
+
+**Fold 2: constrained reachability.** The definition and scope drafted on
+2026-12-11 are decided as drafted (2026-12-15). The fold record under §4.1:
+
+1. *Row:* a new metatheorem, on axis 4: `OBL-CONSTRAINED-REACHABILITY`
+   ([`OBLIGATIONS.md`](OBLIGATIONS.md)), reachability through states that
+   satisfy a property constraint, on the kernel and elementary fragments
+   ([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.77.1).
+2. *Why additive:* the definition reads existing evaluations and adds a
+   statement. No definition, rule premise, state-model clause, $\equiv$,
+   canonical mint, or existing obligation statement changes. The precedent
+   is `OBL-ELEMENTARY-CODE-REACHABILITY` (§5.3b).
+3. *Evidence:* evidence status `open`. The structural clauses are `proved`
+   (hand derivations §4.77, §4.81; Lean `ConstrainedReachability.lean`,
+   `ConstrainedDetour.lean`); the distance clause is `open`, with the
+   kernel-fragment characterization by single exchanges through valleys
+   hand-derived only (§4.90, Theorem 10; path half in
+   `ConstrainedExchange.lean`). The computational examples are evidence, not
+   proof.
+4. *Covered:* no `discharged-through` value moves.
+5. *Owed:* the open parts of the distance clause, and the re-discharge
+   audit that names the obligation in a metatheorem disposition.
+
+**Line `stdStab-1`.** A new line under the first row of §4.1, with the
+embedding relation of §4.3, admitted by the maintainer decisions of
+2026-12-11 to 2026-12-13 and recorded in its row of §5. `v0.4.0` is its first
+software tag. Its machine side is opt-in: the consumer does not evaluate the
+stabilizer sort.
+
+**Everything else is patch level.** By §4.1 row:
+
+- *Proof landed, rung promotion, or `discharged-through` unchanged:* the
+  attainment of the carry cells (§4.63, §4.68); the cost of deciding
+  derivability (§4.64); mixed opposite-polarity distance chains (§4.65,
+  `OBL-JUDGMENT-TRANSPORT`); relative completeness refuted for the sector and
+  full distances, and the balanced-family results (§4.67, §4.75, §4.80, §4.89,
+  §4.97); the `C-COLUMN-CNOT` and `E-DECOUPLE` distance windows (§4.72); the
+  gate-realization rows and link 1 of the at-state rules (§4.74, §4.87,
+  §4.93); `E-GLUE` output well-formedness from the factors (§4.76); `L-BRUHAT`,
+  `L-MONOMIAL` and `L-BOOTSTRAP` commutation (§4.71, §4.79, §4.88, §4.96,
+  §4.100); the owed property cells in Lean (§4.86); the Lean carries for $w$,
+  $r$ and Tanner connectivity, the relabeling conjugation and composition
+  laws, the exact `P-RELABEL` carry, the `E-PUNCTURE` hole price, and the
+  output well-formedness of `E-EXTEND` and split-subset `E-LOCAL-HADAMARD`;
+  the `W13` decidability argument without hypotheses.
+- *Transcription fix that changes no admitted semantics:* the Lean `Eval`
+  rules read without their underived output well-formedness premises (§4.85):
+  each dropped premise is derivable from the parent's well-formedness and the
+  rule's other premises, and the `E-GLUE` seam conditions are equivalent to
+  the glued state's well-formedness on well-formed disjoint factors within
+  capacity (§4.76).
+- *Dated decisions that admit nothing:* the judgment-completeness boundary
+  (§4.59), the per-operation reading of the rebase distance carry, the
+  allocation premise of the addition clause of `OBL-FRAME-LAW`.
+- *Consumer and machine-only work:* the frontier search (targets,
+  verification ladder, lineage, lower endpoints, checkpoints), the
+  stabilizer-sort search plumbing, the explicit `k_in` required by the
+  `A-CONCAT` cell (an input-shape check), exact layout transport, and the
+  search fixes in `CHANGELOG.md`.
+- *Documentation, CI, and Lean hygiene*, and the removal of
+  development-process references from the shipped tree.
+
+## 5.4 Candidate next ordinal (`stdCSS-4`)
+
+No items are currently staged for `stdCSS-4`: by maintainer
 decision on 2026-11-26, the frame-reading predicates and
 the completeness obligation were folded into `stdCSS-3` /
 `v0.3.2` (§5.3). The next shape change under §4.1 that is not folded opens
-`stdCSS-4` / `v0.4.0`.
+`stdCSS-4`, at a MINOR release after `v0.4.0`, which publishes `stdCSS-3`
+(§5.3d).
 
 ## 6. Item-level conventions and owners
 
@@ -1120,7 +1354,7 @@ Declared here; applied where each item is owned.
 
 | Fact | Owner |
 | --- | --- |
-| grammar production introduction | CSS_CODE_CALCULUS_PROPOSAL_DRAFT.md §3.2 |
+| grammar production introduction | the original proposal draft, §3.2 (internal; the current grammar is [`TERM_LANGUAGE.md`](TERM_LANGUAGE.md)) |
 | contract admission | [`CLAIMS.md`](CLAIMS.md) |
 | obligation introduction and discharge | [`OBLIGATIONS.md`](OBLIGATIONS.md) |
 
@@ -1156,7 +1390,7 @@ one track: each version component answers one question.
 | Component | Question it answers | Bumps when |
 | --- | --- | --- |
 | **MAJOR** | Is the research objective met? | `v1.0.0`: pinned by the 2026-12-02 maintainer decision (recorded in the decision log): (1) quantifies over the **entire `stdCSS-3` ordinal** (all admitted operations above `taxonomy-only` in `spec/CLAIMS.md`, currently 39 operations); (2) requires `Eval` output well-formedness to be **derived in Lean** from parent well-formedness (no underived `Eval` well-formedness premises); (3) requires Lean rows for the full [`../design/SCOPE.md`](../design/SCOPE.md) §3 property inventory ($n$, $k$, $d$, $d_X$, $d_Z$, $w$, $r$, Tanner connectivity); and (4) requires the soundness metatheorem to be mechanized with every admitted instance named and none `open`, excluding `OBL-ELEMENTARY-COMPLETENESS` and the documented out-of-scope fragment restrictions in [`OBLIGATIONS.md`](OBLIGATIONS.md). After `v1.0.0`: a new calculus line (new state model), a non-conservative change breaking existing derivations, or removal of an admitted operation. |
-| **MINOR** | Which calculus is this, up to folds? | A shape change under §4.1 that is not folded, together with the new ordinal and its §5 row. From `v0.4.0` on, software `v0.N.x` publishes `stdCSS-N`. A folded shape change (§4.1, *Fold*) ships at PATCH; the tag, not the ordinal, then fixes the exact interfaces (§3). |
+| **MINOR** | Which calculus is this, up to folds? | A shape change under §4.1 that is not folded, together with the new ordinal and its §5 row; or, by dated maintainer decision, a release that keeps the ordinal but changes the intervals emitted for existing inputs (`v0.4.0`, §5.3d). A folded shape change (§4.1, *Fold*) ships at PATCH; the tag, not the ordinal, then fixes the exact interfaces (§3). |
 | **PATCH** | How much of it is admitted, proved, and usable? | Anything else: inventory instances meeting §4.2, proofs and advanced `discharged-through` values, gate ratifications and refusal decisions, consumer and machine features and fixes, transcription fixes, documentation, CI, Lean hygiene. |
 
 **The bump is computed; a fold is a recorded decision.** When a release is
@@ -1164,8 +1398,10 @@ prepared, each change merged since the previous tag is classified by the §4.1
 table, and each instance among them is checked against §4.2: the release
 preparation records, per instance, where each contract item is met. The
 release is a MINOR if it contains a shape change that is not folded (§4.1,
-*Fold*: additive, folded by dated maintainer decision, with its fold record);
-otherwise it is a PATCH. Whether a shape change is
+*Fold*: additive, folded by dated maintainer decision, with its fold record),
+or if a dated maintainer decision makes it a MINOR because it changes the
+intervals emitted for existing inputs (§5.3d); otherwise it is a PATCH.
+Whether a shape change is
 eligible for a fold is computed from §4.1; whether to fold it is the
 maintainer's decision, never an agent's. An instance
 that fails §4.2 is completed before the tag or reverted; it never ships as
@@ -1178,13 +1414,19 @@ MINOR row names the new ordinal and records the re-discharge status the §4
 audit reached; a metatheorem not yet re-established keeps its previous
 `discharged-through` value.
 
-**Alignment.** The earlier tags do not follow the equation above: `v0.1.0`
-published `stdCSS-2`, and `v0.2.0`, `v0.3.0`, `v0.3.1`, and `v0.3.2` publish
-`stdCSS-3`. They are not renumbered. The first MINOR under this section is
-`v0.4.0`, which publishes `stdCSS-4`, so the two numbers agree from there.
+**Alignment.** The tags do not follow an equation between the software
+MINOR and the ordinal: `v0.1.0` published `stdCSS-2`, and `v0.2.0`,
+`v0.3.0`, `v0.3.1`, `v0.3.2`, and `v0.3.3` publish `stdCSS-3`. They are not
+renumbered. `v0.4.0` was planned as the first MINOR to publish `stdCSS-4`, so
+that software `v0.N.x` would publish `stdCSS-N` from there; by the 2026-12-12
+maintainer decision (§5.3d) it publishes `stdCSS-3`, so the two numbers do not
+agree at `v0.4.0` either.
 
-By the maintainer decision in §5.3b, `v0.3.3` is selected as a PATCH release
-of `stdCSS-3`. It has no scheduled date and is not tagged or published.
+By the maintainer decision in §5.3b, `v0.3.3` was a PATCH release of
+`stdCSS-3`; it was tagged on 2026-12-06. By the maintainer decision in §5.3d,
+the next release is `v0.4.0`, a MINOR release of `stdCSS-3`, with the two
+additive folds of §5.3e and the first tag of line `stdStab-1`. It is
+prepared (2026-12-15) and is not tagged or published.
 
 **Validation.** Every release, of either kind, requires the validation gates
 green on the release commit: lint, pytest, fixture conformance, the priced

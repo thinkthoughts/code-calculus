@@ -121,9 +121,29 @@ preserve it, addition gives `max(old, added)`, direct sum gives
 
 ## 4. What the representation does not carry
 
-- **Phases.** The model is phase-insensitive (FD1). A support is a binary row;
- $Y$-type behaviour arises from $X\cap Z\neq\varnothing$, never from an
- explicit phase.
+- **Phases.** Both sorts are phase-insensitive (FD1). A CSS row is a binary
+ support; a stabilizer-sort row of line `stdStab-1`
+ ([`STATE_MODEL.md`](STATE_MODEL.md) §7) is a pair of binary supports. On the
+ CSS sort $Y$-type behaviour arises from $X\cap Z\neq\varnothing$, never from
+ an explicit phase. Neither sort carries a sign, and no property, judgment or
+ command reads one. On the CSS sort the sign of a product of displayed rows is
+ determined by the supports; on the stabilizer sort it is not (the pairs of
+ $X \otimes X$ and $Z \otimes Z$ add to the pair of $Y \otimes Y$, while the
+ operators multiply to $-Y \otimes Y$), so a predicate that reads an
+ eigenvalue, such as the frame-reading gate rows of
+ [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2h, is defined on the CSS sort
+ only. A signless stabilizer-sort display of $m$ rows denotes every one of the
+ $2^m$ signed groups with those pairs. Leaving the sign out loses nothing the
+ calculus reads: for a display with J1 and J2, every sign assignment gives a
+ stabilizer group (no $-I$), any two are conjugate by a Pauli operator, and
+ $n$, $k$, $w$, $d$ and the logicals as Pauli pairs are the same for all of
+ them ([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 (8), Lean
+ `StabilizerSigns.lean`). Those Lean statements are about a written-out phase
+ model of the Pauli group. Since 2026-12-13 that model is derived to be the
+ Pauli group acting on states in the finite operator model
+ ([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.101.1, Lean
+ `StabilizerPauliBridge.lean`); the reading on Pauli matrices over
+ $\mathbb{C}$ is a hand step (§4.93, Proposition 1).
 - **Distance, and any metric.** `d_X`, `d_Z`, `d` are not state fields. Exact
  distance is a minimum-weight-codeword problem and is never silently
  recalculated by a transition. The consumer keeps a separate interval ledger

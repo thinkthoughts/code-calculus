@@ -451,8 +451,12 @@ class BlockingTests(unittest.TestCase):
 
     def test_every_campaign_record_carries_its_step_record(self):
         parent = _pinned_parent()
-        ledger = DistanceLedger(Interval(3, 3),
-                                {"X": Interval(3, 3), "Z": Interval(3, 3)})
+        # A coarse lower endpoint keeps a survivor at target 4: from the
+        # exact ledger [3, 3] every move is pruned, since a puncture now
+        # carries the upper endpoint of a sector whose lower endpoint is at
+        # least 2 (T2, admitted 2026-12-11).
+        ledger = DistanceLedger(Interval(1, 3),
+                                {"X": Interval(1, 3), "Z": Interval(1, 3)})
         history = run_campaign(parent, ledger, 4, steps=2,
                                support_search=False)
         self.assertEqual(history[-1]["stop_reason"], "step-limit-reached")

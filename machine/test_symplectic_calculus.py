@@ -160,9 +160,67 @@ class SymplecticMoveTests(unittest.TestCase):
                         (Row("a1", "X", (0, 1, 2, 3)), Row("b1", "Z", (0, 1, 2, 3))),
                         frozenset(("a1", "b1")))
         folded = SymplecticState.halve(css, [(0, 1), (2, 3)])
-        self.assertEqual(folded.Q, (0, 2))
-        self.assertEqual([(r.x, r.z) for r in folded.rows], [((0, 2), (0, 2))])
+        # Card labels: halved qubit i is the i-th pair of the halving data.
+        self.assertEqual(folded.Q, (0, 1))
+        self.assertEqual([(r.x, r.z) for r in folded.rows], [((0, 1), (0, 1))])
         self.assertEqual(folded.k(), 1)
+
+    def test_halve_reads_ordered_pairs(self):
+        # The halving data is ordered: (a, b) and (b, a) give different
+        # halved rows (spec/OPERATIONAL_SEMANTICS.md section 2, cross-sort
+        # rules); qubit i is the pair (a_i, b_i), X on a_i and Z on b_i.
+        css = CodeState((0, 1, 2, 3),
+                        (Row("a1", "X", (0, 2)), Row("a2", "X", (1, 3)),
+                         Row("b1", "Z", (0, 2)), Row("b2", "Z", (1, 3))),
+                        frozenset(("a1", "a2", "b1", "b2")))
+        one = SymplecticState.halve(css, [(0, 1), (2, 3)])
+        self.assertEqual([(r.x, r.z) for r in one.rows], [((0, 1), ()), ((), (0, 1))])
+        other = SymplecticState.halve(css, [(1, 0), (3, 2)])
+        self.assertEqual([(r.x, r.z) for r in other.rows], [((), (0, 1)), ((0, 1), ())])
+        self.assertEqual(one.k(), other.k())
+
+    def test_double_uses_card_positions_on_any_labels(self):
+        # Card labels: position i is the X copy of the i-th qubit of Q and
+        # n + i its Z copy, whatever the labels of Q.
+        st = SymplecticState((3, 7), (SymplecticRow("a1", (3,), (7,)),))
+        css = st.double()
+        self.assertEqual(css.Q, (0, 1, 2, 3))
+        self.assertEqual([(r.sector, r.support) for r in css.rows],
+                         [("X", (0, 3)), ("Z", (1, 2))])
+        back = SymplecticState.halve(css, st.doubling_pairs())
+        self.assertEqual(back.Q, (0, 1))
+        self.assertEqual([(r.x, r.z) for r in back.rows], [((0,), (1,))])
+
+    def test_double_reads_the_written_order_of_q(self):
+        # Q is kept in written order and the direct sum concatenates
+        # Q_1 ++ Q_2 (card of SYM-DIRECT-SUM), so (a + b); sdouble follows
+        # the card: X rows {0}, {3} and Z rows {2}, {1} (a review finding).
+        a = SymplecticState((5,), (SymplecticRow("a1", (5,), ()),))
+        b = SymplecticState((1,), (SymplecticRow("b1", (), (1,)),))
+        ab = SymplecticState.direct_sum(a, b)
+        self.assertEqual(ab.Q, (5, 1))
+        css = ab.double()
+        self.assertEqual(css.Q, (0, 1, 2, 3))
+        self.assertEqual([r.support for r in css.sector_rows("X")], [(0,), (3,)])
+        self.assertEqual([r.support for r in css.sector_rows("Z")], [(2,), (1,)])
+        # The restriction recorded on the card: == is not a congruence for
+        # sdouble. b + a has the same Q as a set but doubles differently.
+        ba = SymplecticState.direct_sum(b, a)
+        self.assertEqual(set(ba.Q), set(ab.Q))
+        css_ba = ba.double()
+        self.assertEqual([r.support for r in css_ba.sector_rows("X")], [(2,), (1,)])
+        self.assertEqual([r.support for r in css_ba.sector_rows("Z")], [(0,), (3,)])
+
+    def test_halve_refuses_a_paired_order_that_is_not_a_permutation(self):
+        good = CodeState((0, 1, 2, 3),
+                         (Row("a1", "X", (0, 1, 2, 3)), Row("b1", "Z", (0, 1, 2, 3))),
+                         frozenset(("a1", "b1")))
+        with self.assertRaises(NoDerivation):
+            SymplecticState.halve(good, [(0, 1), (1, 2)])  # a label twice
+        with self.assertRaises(NoDerivation):
+            SymplecticState.halve(good, [(0, 1), (2, 5)])  # a label outside Q
+        with self.assertRaises(Malformed):
+            SymplecticState.halve(good, [(0, 1, 2)])       # not a pair
 
     def test_halve_checks_the_involution(self):
         css = CodeState((0, 1, 2, 3),
@@ -213,15 +271,30 @@ class SymplecticLedgerTests(unittest.TestCase):
     def test_delete_resets_lower_and_carries_upper(self):
         st = five_qubit_code()
         ledger = SymplecticLedger(Interval(3, 3))
-        out = ledger.propagate({"op": "SYM-DELETE-CHECK"}, st.delete_check("a1"))
+        out = ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": "a1"},
+                               st.delete_check("a1"), parent_state=st)
         self.assertEqual((out.full.lower, out.full.upper), (0, 3))
+        with self.assertRaises(Malformed):
+            ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": "a1"},
+                             st.delete_check("a1"))
+
+    def test_delete_caps_upper_by_the_deleted_row_weight(self):
+        # A review finding: Q = [0, 1], rows XX and ZZ (k = 0, d = +inf);
+        # deleting XX gives [0, min(U, |XX|)] = [0, 2], not [0, inf].
+        st = SymplecticState((0, 1), (SymplecticRow("a1", (0, 1), ()),
+                                      SymplecticRow("a2", (), (0, 1))))
+        ledger = SymplecticLedger(Interval(None, None))
+        out = ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": "a1"},
+                               st.delete_check("a1"), parent_state=st)
+        self.assertEqual((out.full.lower, out.full.upper), (0, 2))
 
     def test_child_valid_witness_tightens_never_widens(self):
         st = five_qubit_code()
         ledger = SymplecticLedger(Interval(3, 3))
         ledger.record_witness(st, (0,), (0, 2, 3))
         child = st.delete_check("a1")
-        out = ledger.propagate({"op": "SYM-DELETE-CHECK"}, child)
+        out = ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": "a1"}, child,
+                               parent_state=st)
         self.assertLessEqual(out.full.upper, 3)
 
     def test_direct_sum_takes_minima(self):
@@ -257,6 +330,20 @@ class SymplecticLedgerTests(unittest.TestCase):
         folded = SymplecticState.halve(css, pairs)
         parent = __import__("machine.priced_calculus", fromlist=["DistanceLedger"]).DistanceLedger(
             Interval(2, 2), {"X": Interval(2, 2), "Z": Interval(2, 2)}, {"X": [], "Z": []}, [])
+        out = SymplecticLedger.halve(parent, css, folded, pairs)
+        self.assertEqual((out.full.lower, out.full.upper), (1, 2))
+
+    def test_halve_meets_the_three_parent_intervals(self):
+        # spec/JUDGMENT_LAYER.md section 2o (ruling 6): d = d_X = d_Z on a
+        # halving parent, so a sector endpoint tightens the full one.
+        css = CodeState((0, 1, 2, 3),
+                        (Row("a1", "X", (0, 1, 2, 3)), Row("b1", "Z", (0, 1, 2, 3))),
+                        frozenset(("a1", "b1")))
+        pairs = [(0, 1), (2, 3)]
+        folded = SymplecticState.halve(css, pairs)
+        ledger_cls = __import__("machine.priced_calculus", fromlist=["DistanceLedger"]).DistanceLedger
+        parent = ledger_cls(Interval(0, None), {"X": Interval(2, None), "Z": Interval(0, 2)},
+                            {"X": [], "Z": []}, [])
         out = SymplecticLedger.halve(parent, css, folded, pairs)
         self.assertEqual((out.full.lower, out.full.upper), (1, 2))
 

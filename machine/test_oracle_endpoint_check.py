@@ -2,7 +2,7 @@
 
 Run with::
 
-    PYTHONPYCACHEPREFIX=/private/tmp/code-calculus-pycache python3 -m unittest machine.test_oracle_endpoint_check -v
+    python3 -m unittest machine.test_oracle_endpoint_check -v
 """
 
 import unittest

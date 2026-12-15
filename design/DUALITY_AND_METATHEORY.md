@@ -355,14 +355,29 @@ one abstract rewriting theorem instead of proving them one by one.
 
 ### 5.3 Proof search and the `not derivable` claim
 
-The decidability argument owed for the `W13` refutation
-is a completeness-of-proof-search question:
-absence in one search is not absence of all derivations unless the search is
-complete. A cut-elimination or focusing theorem for the L3 rule system — or a
-semantic countermodel — would turn "no derivation closes" into a theorem
-rather than a search artifact. The current argument ("the schema condition
-fails to fire") is a search argument; it is correct for the instance, but it is
-not the general theorem the vocabulary's `not derivable` label would need.
+The decidability argument for the `W13` refutation is a
+completeness-of-proof-search question: absence in one search is not absence of
+all derivations unless the search is complete. It is supplied in Lean for the
+current rule system, along the lines this section proposed:
+
+- **Order sentences:** a cut-elimination theorem.
+  [`../lean/CodeCalculus/DerivesDecision.lean`](../lean/CodeCalculus/DerivesDecision.lean)
+  shows that their derivability equals a syntactic normal form, so
+  transitivity through `minOf` middle terms is never needed.
+- **Generator-referencing sentences:** a complete search.
+  [`../lean/CodeCalculus/GenDecision.lean`](../lean/CodeCalculus/GenDecision.lean)
+  shows that a forward pass over the chain computes exactly the derivable
+  claims, and
+  [`../lean/CodeCalculus/GenCover.lean`](../lean/CodeCalculus/GenCover.lean)
+  supplies the finite candidate cover from the rules' syntax, on every chain.
+
+The `gen` half is decidable on every chain with no hypothesis: whether some
+`E-DECOUPLE` step relates two given states is itself decided
+([`../lean/CodeCalculus/DecoupleDecision.lean`](../lean/CodeCalculus/DecoupleDecision.lean),
+`decDecoupleStep` and `decGen`).
+This makes "no derivation closes" a decided fact about today's rules, not a
+search artifact. It is still not the theorem "no derivation can close" across
+releases: a later rule can close a gap the search reports today.
 
 ### 5.4 Sheaf and descent for `E-GLUE`
 

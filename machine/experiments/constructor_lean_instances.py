@@ -74,7 +74,13 @@ inputs the consumer refuses, failing the Lean typing checks.
 (constant coefficients, and a rank-2 local system with unipotent monodromy),
 and `sheaf_torus2_eq_nested` says the first is the `L-NESTED-CSS` state of
 its two coboundaries. `twoblock_poly_z7` is `L-GROUP-ALGEBRA` built from the
-cyclic-polynomial presentation `(P; f, g)`. Agreement on these instances is evidence about the transcription,
+cyclic-polynomial presentation `(P; f, g)`. `coset_s3` is the coset lift
+`lift_{G;H}(A, B)` of §4.49 over `S_3` with `H = ⟨s⟩` (`n = 9`), its
+well-formedness the general theorem `evalExpr_liftCoset_wf`;
+`coset_s3_trivial_subgroup` reads the general theorem
+`tableCosetLiftState_nil` on the inputs of `lift_s3`,
+and `coset_s3_outside_normalizer_refused` is a term of `B` outside
+`N_{S_3}(H)`, which the consumer refuses. Agreement on these instances is evidence about the transcription,
 not a proof that the two implementations agree on every input.
 """
 
@@ -121,6 +127,11 @@ S3_A = [0, 1]
 S3_B = [0, 3]
 S3_LIFT_A = [[S3_A]]
 S3_LIFT_B = [[[0], [3]]]
+# Section 4.49: the coset lift over S_3 with H = <s> = {0, 3}, which is not
+# normal; N_{S_3}(H) = H, so the terms of B lie in {0, 3}.
+COSET_SUBGROUP = [3]
+COSET_A = [[[0, 1]]]
+COSET_B = [[[0], [3]]]
 # S_3 by permutation generators: a 3-cycle and a transposition. The consumer
 # lists the generated permutations in lexicographic order, so its element
 # indices differ from those of S3_TABLE.
@@ -778,7 +789,7 @@ def generate():
         "quotientState quotient_parent %s" % q_tail,
         "StateExpr.quotient (StateExpr.base quotient_parent) %s" % q_tail,
         "EvalExpr.quotient quotient_parent_wellFormed (by decide) (by decide) (by decide)\n"
-        "    (by decide) (by decide) (EvalExpr.base _)",
+        "    (by decide) (EvalExpr.base _)",
         result,
         "evalExpr_quotient_wf quotient_z2_eval"))
 
@@ -805,6 +816,35 @@ def generate():
         "lift_s3", "tableLiftState %s" % args, "StateExpr.liftTable %s" % args,
         "EvalExpr.liftTable (by decide) (by decide) (by decide) (by decide)",
         result, "evalExpr_liftTable_wf lift_s3_eval"))
+
+    # Section 4.49: the coset lift over S_3.
+    lift_s3_state = result["state"]
+    result = construct({"constructor": "L-LIFTED", "group": group,
+                        "A": COSET_A, "B": COSET_B, "subgroup": COSET_SUBGROUP})
+    args = "s3_table %s %s %s" % (nat_list(COSET_SUBGROUP), table_algebra_matrix(COSET_A),
+                                  table_algebra_matrix(COSET_B))
+    blocks.append(instance(
+        "coset_s3", "tableCosetLiftState %s" % args, "StateExpr.liftCoset %s" % args,
+        "EvalExpr.liftCoset (by decide) (by decide) (by decide) (by decide) (by decide)\n"
+        "    (by decide)",
+        result, "evalExpr_liftCoset_wf coset_s3_eval"))
+    trivial = construct({"constructor": "L-LIFTED", "group": group,
+                         "A": S3_LIFT_A, "B": S3_LIFT_B, "subgroup": []})["state"]
+    if (trivial.Q, trivial.rows, trivial.used) != (
+            lift_s3_state.Q, lift_s3_state.rows, lift_s3_state.used):
+        raise AssertionError("the consumer's trivial-subgroup lift is not the regular lift")
+    blocks.append(
+        "theorem coset_s3_trivial_subgroup :\n"
+        "    tableCosetLiftState s3_table [] %s %s = lift_s3 :=\n"
+        "  (tableCosetLiftState_nil (by decide) _ _).trans lift_s3_state"
+        % (table_algebra_matrix(S3_LIFT_A), table_algebra_matrix(S3_LIFT_B)))
+    if not consumer_refuses({"constructor": "L-LIFTED", "group": group,
+                             "A": COSET_A, "B": [[[1]]], "subgroup": COSET_SUBGROUP}):
+        raise AssertionError("the consumer accepts a term outside the normalizer")
+    blocks.append(
+        "theorem coset_s3_outside_normalizer_refused :\n"
+        "    tableNormalizerTyped s3_table %s [[[1]]] = false := by decide"
+        % nat_list(COSET_SUBGROUP))
     h1, h2, right, left = s3_balanced_inputs()
     result = construct({"constructor": "L-BALANCED", "group": group,
                         "H1": h1, "action1": {"rows": right, "cols": right},
@@ -861,6 +901,8 @@ def generate():
 
     parts = [
         "import CodeCalculus.BalancedOverlap",
+        "import CodeCalculus.CosetLift",
+        "import CodeCalculus.QuotientCommute",
         "",
         "/-!\n%s\n-/" % HEADER.strip(),
         "",

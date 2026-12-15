@@ -945,7 +945,7 @@ theorem exactDist_peel_relations {q : Nat} {τ : Sector} {r_id : Nat} {s s' : Co
       (∃ row, row ∈ s.rows ∧ row.id = r_id ∧ row.sector = τ ∧ row.support.contains q = true) ∧
       (touchingRows s τ q).length = 1 ∧ s' = peelState s q r_id := by
     cases hEval with
-    | peel hq hrow hlen _ hs' _ => exact ⟨hq, hrow, hlen, hs'⟩
+    | peel hq hrow hlen _ hs' => exact ⟨hq, hrow, hlen, hs'⟩
   obtain ⟨hq, ⟨r, hr, hrid, hrτ, hrq⟩, hlen1, hs'⟩ := hpre
   subst hrid
   subst hs'

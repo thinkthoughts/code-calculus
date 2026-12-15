@@ -56,16 +56,29 @@ class SamplerTests(unittest.TestCase):
     # Codes with a logical are rare for these samplers (see their docstrings);
     # every other sampler must build some within a few draws.
     RARE = {"L-BRUHAT"}
+    # Every built draw of these samplers observed here is a code the board's
+    # connectivity rule refuses (lengths 60 to 200: `L-MAPPING-CONE` 220 of 220
+    # at seeds 0 to 3, `PP-SCALE` 46 of 46 at seeds 0 to 5), so the source
+    # now proposes none of them; the frontier search dropped each one before.
+    DISCONNECTED = {"L-MAPPING-CONE", "PP-SCALE"}
 
     def test_every_sampler_builds_codes_with_logicals(self):
+        from machine.connectivity import board_connected
         for name in SAMPLERS:
-            source = ConstructorSource(name, range(60, 200, 6), [])
-            out = source.propose(3, beam=[], rng=random.Random(11))
-            if name not in self.RARE:
+            rare = name in self.RARE
+            source = ConstructorSource(
+                name, range(60, 200, 6), [], max_tries=2 if rare else 20
+            )
+            out = source.propose(1 if rare else 3, beam=[], rng=random.Random(11))
+            if name in self.DISCONNECTED:
+                self.assertEqual(out, [], name)
+                self.assertGreater(source.diagnostics()["disconnected"], 0, name)
+            elif not rare:
                 self.assertTrue(out, name)
             for candidate in out:
                 state = candidate["state"]
                 state.validate()
+                self.assertTrue(board_connected(state), name)
                 self.assertGreaterEqual(state.k(), 1, name)
                 self.assertEqual(candidate["provenance"]["constructor"], name)
                 self.assertIsNone(candidate["ledger"].full.upper)

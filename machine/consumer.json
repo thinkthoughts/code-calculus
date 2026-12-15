@@ -23,7 +23,8 @@
    "lower_bounds": "Optional explicit inputs with source references; the consumer does not verify their truth.",
    "document_lower_bound": "Off unless the caller asks (on for a parent-pool record loaded through ledger_from_record). A challenge document's distance.lower_bound with tier exact or lower_bounded is a supplied input whose source states what was read (field, tier, slug), not a certificate; it raises d and both sector lower endpoints and combines with explicit inputs by max. A bound under any other tier is ignored. A certified tier without a nonnegative integer bound, or tier exact with a bound other than distance.d, is malformed (spec/JUDGMENT_LAYER.md sections 2b and 2c).",
    "upper_bounds": "Validate each supplied logical witness against the imported state, then use its weight.",
-   "full_distance": "d = min(d_X, d_Z)."
+   "full_distance": "d = min(d_X, d_Z).",
+   "sector_upper_closure": "After every transport step with k' > 0, the sector-upper clause of the reduced-product closure is applied (spec/JUDGMENT_LAYER.md section 8.8, admitted 2026-12-11): when the Z lower endpoint exceeds a finite full-distance upper endpoint U_d, the X upper endpoint is lowered to min(U_X, U_d), and the same with the sectors exchanged, since min(d_X, d_Z) <= U_d < L_Z <= d_Z forces d_X <= U_d (close_sector_uppers)."
   }
  },
  "conditional_inputs": {
@@ -43,7 +44,7 @@
     "w_expose",
     "evidence"
    ],
-   "claimed_rule": "d' in [min(L, p), min(p, U_nonspliced)]; sector-wise, d'_sigma in [min(L_sigma, p), min(p, U_sigma)] for the non-spliced sector; the spliced sector carries its lower endpoint only and drops its upper endpoint unless a child-valid witness supplies one",
+   "claimed_rule": "d' in [max(min(L, p), min(L_spliced, L_nonspliced, p)), min(p, U_nonspliced)], every lower endpoint floored at 2 (T1, OPERATIONAL_SEMANTICS.md §4.84); sector-wise, d'_sigma in [min(L_sigma, p), min(p, U_sigma)] for the non-spliced sector; the spliced sector carries its lower endpoint only and drops its upper endpoint unless a child-valid witness supplies one",
    "consumer_check": "Require a nonnegative integer price and a nonempty evidence reference; do not validate the underlying minimum. The price is indexed to the NON-spliced sector, so it moves that sector's endpoints and the full-distance endpoints. The spliced sector needs no price and gets none.",
    "source": "spec/JUDGMENT_LAYER.md §2c"
   },
@@ -110,8 +111,8 @@
     "w_Z",
     "evidence"
    ],
-   "claimed_rule": "the supplied sector's lower endpoint is raised to w_sigma (never below the carried bound); when both w_X and w_Z are supplied, the full-distance lower endpoint may be raised to their minimum",
-   "consumer_check": "Require at least one nonnegative integer sector price and a nonempty evidence reference. Prices are trusted, not verified.",
+   "claimed_rule": "d_sigma(C') = w_sigma for each supplied sector: the sector is pinned to [w_sigma, w_sigma] and the full-distance upper endpoint is at most the least supplied w_sigma (admitted 2026-12-11); the full-distance lower endpoint is the minimum of the two sector lower endpoints",
+   "consumer_check": "Require at least one nonnegative integer sector price and a nonempty evidence reference; a price below the carried lower endpoint of its sector is refused. Prices are trusted, not verified.",
    "source": "spec/JUDGMENT_LAYER.md §2c"
   },
   "seam_certificate": {
@@ -151,7 +152,7 @@
     "parent/conjugate/wiring/twisted_certificate/d_X/d_Z (A-DOUBLE)"
    ],
    "claimed_rule": "Raises constructed-root lower endpoints conditionally from consumer-supplied sourced factor/classical bounds (L-HGP, L-NESTED-CSS, A-CONCAT, A-PRODUCT, A-DOUBLE); deterministic factor-to-child lifted witnesses tighten upper endpoints only after passing validate_witness on the constructed state; any lower endpoint exceeding a validated witness weight is refused (no_derivation).",
-   "consumer_check": "Require positive integer bounds (or inf where permitted for L-HGP), a nonempty source string, and an explicit display_certificate (A-PRODUCT) or twisted_certificate (A-DOUBLE with non-empty wiring); never validate the truth of supplied factor lower bounds, only input shape and consistency with validated witnesses.",
+   "consumer_check": "Require positive integer bounds (or inf where permitted for L-HGP), a nonempty source string, and an explicit display_certificate (A-PRODUCT) or twisted_certificate (A-DOUBLE with non-empty wiring), and an explicit k_in (A-CONCAT; the inner code's logical count: a missing k_in is malformed, never read as 1, and construct refuses a k_in that differs from the inner state's k); never validate the truth of supplied factor lower bounds, only input shape and consistency with validated witnesses.",
    "source": "spec/JUDGMENT_LAYER.md §2g.1"
   },
   "split_block_intervals": {
@@ -164,6 +165,20 @@
    "claimed_rule": "For each supplied sector sigma: d_sigma(C') = min(d_sigma(C'|_A), d_sigma(C'|_B)) <= d_sigma(C), so the sector interval becomes [min(L_A, L_B), min(U_A, U_B, U_sigma)]. When both X and Z are supplied, full distance d takes the endpoint-by-endpoint minimum of the two priced sector intervals intersected with the parent full upper endpoint U.",
    "consumer_check": "Require a nonempty evidence reference, at least one sector ('X' or 'Z'), and valid closed intervals [L_A, U_A] and [L_B, U_B] (nonnegative integers or 'inf'/None for k=0 blocks); refuse an infinite lower bound on a k' > 0 child, a finite upper bound on a k' = 0 child, a sector or block lower endpoint above 1 contradicted by a validated weight-1 singleton logical (a child qubit in no opposite-sector displayed row whose singleton lies outside the same-sector span), or any lower endpoint exceeding a carried/witness upper endpoint. Never otherwise validate the truth of the supplied block bounds; the cell remains conditional.",
    "source": "spec/JUDGMENT_LAYER.md §2c"
+  },
+  "homotopy_transport": {
+   "for": "Homotopy transport of sector lower bounds (certificate cell, admitted 2026-12-13; OPERATIONAL_SEMANTICS.md section 4.99). Not a transition: a certificate on the target state's ledger naming a reference state A. No taxonomy operation identifier and no interval_rules key.",
+   "fields": [
+    "form (lemma1 or lemma2; inferred from the map fields when absent)",
+    "reference_state (CodeState A)",
+    "lower_bounds (per supplied sector X/Z: value nonnegative integer or 'inf', plus a nonempty source)",
+    "evidence (optional nonempty string)",
+    "maps.f1, maps.f0, maps.g1, maps.g2, maps.h0, maps.h1 (Lemma 2 form; row-major 0/1 over positions in sorted(Q), dimensions |Q_A|x|Q_B|, |X_A|x|X_B|, |Q_B|x|Q_A|, |Z_B|x|Z_A|, |Q_B|x|X_B|, |Z_B|x|Q_B|)",
+    "L_X and/or L_Z (Lemma 1 form, one per supplied sector; |Q_A|x|Q_B|)"
+   ],
+   "claimed_rule": "Lemma 1: a map L sending nontrivial tau-logicals of B to nontrivial tau-logicals of A gives d_tau(B) >= ceil(d_tau(A)/cw(L)). Lemma 2: degree-1 homotopy data satisfying d1^A f1 = f0 d1^B, g1 d2^A = d2^B g2 and g1 f1 + I = h0 d1^B + d2^B h1 give d_Z(B) >= ceil(d_Z(A)/cw(f1)) and d_X(B) >= ceil(d_X(A)/rw(g1)) (the X factor is rw(g1), never cw(f1); the cw(f1) X rule is false, reviewer counterexample). Each supplied sector's lower endpoint becomes max(L_sigma, ceil(ell_A,sigma/w_sigma)); the full distance closes by min(d_X, d_Z); upper endpoints never move.",
+   "consumer_check": "Recompute, never trust: validate matrix shapes and 0/1 entries, then check the three Lemma 2 identities or the Lemma 1 premise (kernel bases plus span tests) and compute cw/rw from the matrices. Require a sourced ell_A per supplied sector; validate only its shape, never its truth. Refused (no derivation, ledger unchanged): a false premise or identity, k_B = 0 for any supplied bound, ell_A = 'inf' with k_B > 0, a zero weight with k_B > 0, or a transported bound above a carried upper endpoint. The cell remains conditional on ell_A.",
+   "source": "spec/JUDGMENT_LAYER.md §2p"
   }
  },
  "interval_rules": {
@@ -172,7 +187,7 @@
    "source": "spec/JUDGMENT_LAYER.md §2b"
   },
   "C-ADD-CHECK": {
-   "rule": "Carry old lower endpoints by monotonicity; discard old upper endpoints and rebuild them from witnesses valid in the child. Optional inputs (strict improvement, sector-aware gauging price, direct-sum extinction) raise lower endpoints conditionally and never lower one.",
+   "rule": "Carry old lower endpoints by monotonicity; discard old upper endpoints and rebuild them from witnesses valid in the child. Optional inputs (strict improvement, sector-aware gauging price, direct-sum extinction) raise lower endpoints conditionally and never lower one; the gauging price also pins each supplied sector to [w_sigma, w_sigma], so the full-distance upper endpoint is at most the least supplied w_sigma (admitted 2026-12-11). The exact post-addition value is unavailable: the parent intervals do not determine it (OPERATIONAL_SEMANTICS.md §4.63 witness pair).",
    "source": "spec/JUDGMENT_LAYER.md §2b"
   },
   "C-DELETE-CHECK": {
@@ -180,7 +195,7 @@
    "source": "spec/JUDGMENT_LAYER.md §2b"
   },
   "E-GRAFT": {
-   "rule": "Full distance: reset lower and upper endpoints to zero/+inf unless an exposure price is supplied; the price moves the full-distance endpoints. Spliced sector: carry the lower endpoint only; drop the upper endpoint to +inf unless a witness valid in the child supplies one. Non-spliced sector: reset the lower endpoint to zero and carry the non-increase upper bound, unless the exposure price tightens it; the price is indexed to this sector. Sector upper endpoints tighten from witnesses valid in the child; a witness never widens or discards a carried endpoint.",
+   "rule": "Every lower endpoint is at least 2: the coverage guard puts every child qubit in a row of each sector, so no weight-1 vector is a child logical (OPERATIONAL_SEMANTICS.md §4.63, Lemma 6; admitted 2026-12-11). Spliced sector: lower endpoint max(2, L_tau); the upper endpoint drops to +inf unless a witness valid in the child supplies one. Non-spliced sector: lower endpoint max(2, L_bar_tau - 1), since d'_bar_tau = min(d_bar_tau, w_expose) and w_expose >= d_bar_tau - 1 (§4.63, Proposition 8(3)); the non-increase upper bound carries. Full distance: lower endpoint max(2, min(L_tau, L_bar_tau - 1)); upper endpoint the non-spliced sector's. An exposure price, indexed to the non-spliced sector, moves that sector to [max(2, min(L, p)), min(U, p)] and the full distance to [max(max(2, min(L, p)), max(2, min(L_tau, L_bar_tau, p))), p], the full lower endpoint being at least the minimum of the spliced and the priced non-spliced lower endpoints (§4.84); a price below the floor 2 leaves an empty interval and is refused. Sector upper endpoints tighten from witnesses valid in the child; a witness never widens or discards a carried endpoint.",
    "source": "spec/JUDGMENT_LAYER.md §2b"
   },
   "C-DIRECT-SUM": {
@@ -204,7 +219,7 @@
    "source": "spec/JUDGMENT_LAYER.md §2b"
   },
   "E-PUNCTURE": {
-   "rule": "Reset every endpoint to (0, +inf) in both sectors and the full distance (OPERATIONAL_SEMANTICS.md §4.29): a refusal by design, not an impossibility. The unnamed free-qubit instance (puncturing qubit 2 of Q={0,1,2} with the Z display {0,1}) raises the X distance 1->2, showing that the direction of change depends on the deleted qubit and the induced stabilizer update; no universal <= or >= claim is derivable for either sector or the full distance, and no cell carrying an endpoint is admitted. The reduction recorded 2026-11-10 (§4.29): a puncture is the deletion of every row touching q followed by the removal of the then-free qubit q, so each sector distance of the child is the lightest q-free logical of that intermediate code, min(w_avoid,sigma(q) over the parent's logicals, w_hole,sigma(q) over the operators the deleted rows expose); the increase example (d_X 1 -> 2) and a decrease example (Z rows {0,1},{1,2}, puncture 2: d_X 3 -> 2) refute every unpriced direction. Under a supplied puncture_price hypothesis the priced sector takes the interval the two minima give (§4.29, Hole-price cell, 2026-11-28). The geometric hole-punch price is blocked on the D2 lower bound, no cell reads a patch geometry, and the full hole-punch price is unavailable (spec/JUDGMENT_LAYER.md §2f, hole-punch records). Witnesses are kept only where they revalidate in the child.",
+   "rule": "Lower endpoints reset to 0 in both sectors and the full distance (OPERATIONAL_SEMANTICS.md §4.29): a refusal by design, not an impossibility. The unnamed free-qubit instance (puncturing qubit 2 of Q={0,1,2} with the Z display {0,1}) raises the X distance 1->2, and a decrease example (Z rows {0,1},{1,2}, puncture 2: d_X 3 -> 2) shows the other direction, so no unconditional <= or >= claim holds. Upper endpoints: a sector whose carried lower endpoint is at least 2 carries its upper endpoint, since such a sector distance cannot rise under a puncture (§4.63, Lemma 11; admitted 2026-12-11); every other sector upper endpoint resets to +inf, and the full upper endpoint is the least carried sector upper endpoint. The reduction recorded 2026-11-10 (§4.29): a puncture is the deletion of every row touching q followed by the removal of the then-free qubit q, so each sector distance of the child is the lightest q-free logical of that intermediate code, min(w_avoid,sigma(q) over the parent's logicals, w_hole,sigma(q) over the operators the deleted rows expose). Under a supplied puncture_price hypothesis the priced sector takes the interval the two minima give (§4.29, Hole-price cell, 2026-11-28), its upper endpoint capped as above when one minimum is supplied. The geometric hole-punch price is blocked on the D2 lower bound, no cell reads a patch geometry, and the full hole-punch price is unavailable (spec/JUDGMENT_LAYER.md §2f, hole-punch records). Witnesses are kept only where they revalidate in the child.",
    "source": "spec/JUDGMENT_LAYER.md §2b"
   },
   "E-EXTEND": {
@@ -230,11 +245,30 @@
   "E-SPLIT": {
    "rule": "Unpriced: reset lower endpoints to zero in every sector and the full distance; carry parent upper endpoints by t-fold deletion non-increase (d'_sigma <= d_sigma, d' <= d) and tighten with surviving or new child-valid witnesses; exact unpriced distances are unavailable (spec/OPERATIONAL_SEMANTICS.md §4.48). Priced (conditional_inputs.split_block_intervals): for each supplied sector sigma, [min(L_A, L_B), min(U_A, U_B, U_sigma)] from restriction-display intervals [L_A, U_A] and [L_B, U_B]; when both X and Z are supplied, full distance takes the endpoint-by-endpoint minimum intersected with parent U.",
    "source": "spec/JUDGMENT_LAYER.md §2b"
+  },
+  "X-SYMPLECTIC-DOUBLE": {
+   "rule": "Line stdStab-1, stabilizer -> CSS: from the parent's single Pauli-distance interval [L, U], write [L, 2U] to the child's full and both sector intervals (2 * inf = inf). The consumer (machine/priced_calculus.py) does not evaluate the stabilizer sort; machine/symplectic_calculus.py transcribes the rule (SymplecticLedger.double), which the frontier search applies when a stabilizer-sort campaign is selected (see stabilizer_sort).",
+   "source": "spec/JUDGMENT_LAYER.md §2o"
+  },
+  "X-SYMPLECTIC-HALVE": {
+   "rule": "Line stdStab-1, CSS -> stabilizer: meet the parent's full and both sector intervals, [max(L, L_X, L_Z), min(U, U_X, U_Z)] (sound because d = d_X = d_Z on a halving parent), then write [ceil(L*/2), U*] to the child's single Pauli-distance interval. The child has no sector interval: a d_X or d_Z claim about a stabilizer-sort state is malformed.",
+   "source": "spec/JUDGMENT_LAYER.md §2o"
   }
+ },
+ "refused_interval_commands": {
+  "X-SYMPLECTIC-DOUBLE": "machine/priced_calculus.py does not evaluate line stdStab-1: its states are CSS only. The rule is transcribed by SymplecticLedger.double in machine/symplectic_calculus.py, off the default consumer path; the frontier search applies it only in a stabilizer-sort campaign (stabilizer_sort).",
+  "X-SYMPLECTIC-HALVE": "machine/priced_calculus.py does not evaluate line stdStab-1: its states are CSS only. The rule is transcribed by SymplecticLedger.halve in machine/symplectic_calculus.py, off the default consumer path; the frontier search applies it only in a stabilizer-sort campaign (stabilizer_sort)."
+ },
+ "stabilizer_sort": {
+  "default_path": "machine/priced_calculus.py evaluates CSS states only; line stdStab-1 is not on the default consumer path, and a CSS campaign (no stabilizer source, family, or seed selected) is unchanged by the stabilizer-sort search wiring.",
+  "search_path": "Opt-in: machine/stabilizer_source.py proposes SYM-DELETE-CHECK, SYM-ADD-CHECK, SYM-DIRECT-SUM, X-SYMPLECTIC-DOUBLE and X-SYMPLECTIC-HALVE children with ledgers carried by machine/symplectic_calculus.py (SymplecticLedger.propagate, direct_sum, double, halve: the interval rules of spec/JUDGMENT_LAYER.md section 2o); machine/frontier_search.py searches a stabilizer-sort candidate with the Pauli witness search of machine/pauli_search.py, whose witnesses the stabilizer ledger validates. Search control only: no lower endpoint is raised.",
+  "priced_cells": "None. The stabilizer-sort kernel has no priced (conditional) cell (spec/CLAIMS.md, contract-proved subsection; spec/JUDGMENT_LAYER.md section 2o): a deleted row resets the Pauli lower endpoint to 0 with upper endpoint min(U, |g|), an added row carries the lower endpoint, and no supplied price is read on this sort.",
+  "halving_data": "Typed input, never derived state: machine/halving_data.py supplies it by search (the doubled shape, then a budgeted finder over fixed-point-free involutions) and SymplecticState.halve checks the premise; the data and the supplier's record are carried on the candidate's provenance and lineage.",
+  "source": "spec/JUDGMENT_LAYER.md §2o"
  },
  "geometry": {
   "parameter": "The layout is LEDGER DATA: supplied per code, held beside the state, not part of it. Two states differing only in their layout are the same state, and the layout is not transported by `used`.",
-  "radius": "The interaction radius of the display in the supplied layout: the largest Euclidean diameter of any displayed row's support. A derived property of the display relative to the layout, in the same sense that w is a derived property of the display -- computed, never stored, never a search. A function of the pair (state, layout), so a state with no layout has no radius. Arithmetic (spec/JUDGMENT_LAYER.md section 2d.1): the coordinates are read as exact rationals (a JSON float at its exact binary value, a decimal string at its exact decimal value) and every comparison is made on squared diameters, so no verdict depends on a square root or a floating-point tolerance.",
+  "radius": "The interaction radius of the display in the supplied layout: the largest Euclidean diameter of any displayed row's support. A derived property of the display relative to the layout, in the same sense that w is a derived property of the display -- computed, never stored, never a search. A function of the pair (state, layout), so a state with no layout has no radius. Arithmetic (spec/JUDGMENT_LAYER.md section 2d.1): the coordinates are read as exact rationals (a JSON float at its exact binary value, a decimal string at its exact decimal value) and every comparison is made on squared diameters, so no verdict depends on a square root or a floating-point tolerance. Transport preserves those exact values (a decimal string travels as its exact decimal rational, never through binary64), and coordinates are serialized to JSON numbers only at the challenge export boundary.",
   "no_hypothesis_required": "No radius cell needs a consumer-supplied hypothesis. Unlike the distance cells, there is no price, no lower bound, and no witness: the quantity is exactly computable from the display and the layout.",
   "carry_rules": {
    "C-SKIP": {
@@ -298,9 +332,9 @@
     {"max_layers": 1, "radius_cap": 4.0, "class": "local-2d-single"},
     {"max_layers": 2, "radius_cap": 7.0, "class": "local-2d-bilayer"}
   ],
-  "honesty": "A layout is honest when at most `layers` qubits share a site and distinct sites are at least 1 apart. Honesty is a property of the layout alone, so it is inherited unchanged by C-SKIP, C-DELETE-CHECK and C-ADD-CHECK, and preserved by E-GRAFT: removing a qubit can only lower a site's occupancy and can only raise the minimum site spacing. A direct sum does NOT preserve it automatically.",
+  "honesty": "A layout is honest when at most `layers` qubits share a site and distinct sites are at least 1 apart, exactly, on squared distances, with no tolerance. Honesty is a property of the layout alone, so it is inherited unchanged by C-SKIP, C-DELETE-CHECK and C-ADD-CHECK, and preserved by E-GRAFT: removing a qubit can only lower a site's occupancy and can only raise the minimum site spacing. A direct sum does NOT preserve it automatically. `layout_honesty_report` is a diagnostic beside the predicate (exact minimum spacing, offending pairs, occupancy violations, membership in the board's 1-1e-9 float band); it is not a verdict and feeds no locality class. `honest_rescale` is a consumer-side supplied-layout repair by one exact uniform factor (least multiple of 1e-9 that is at least 1 and puts the exact minimum squared spacing at or above 1; unavailable on an occupancy violation): a rescaled layout is a different supplied layout, so its honesty and radius are recomputed on it.",
   "class": "The locality class is NOT a calculus property. It is a consumer-side verdict computed from the transported radius against consumer-supplied caps; the caps are the consumer's constants, and the class's transport follows from the radius's carry rules rather than from a cell of its own. Classes nest by radius, not by layer count: a code qualifies for every class whose layer cap and radius cap it satisfies, and the consumer assigns the tightest. A 1-layer code of radius 4.1 is therefore local-2d-bilayer. The verdict compares the squared radius against the squared cap exactly (r <= c iff r*r <= c*c for c >= 0); no tolerance is involved.",
-  "export": "Inherit the parent's layout restricted to the qubits the child kept, and recompute the interaction radius against the child's own check set. The claim is the four-decimal round-up of the exact radius, computed by integer arithmetic on the exact squared diameter, so it is an upper bound on the real value rather than on a floating-point measurement of it; the verifier parses the same decimal, so claim and entry cannot drift apart."
+  "export": "Inherit the parent's layout restricted to the qubits the child kept, and recompute the interaction radius against the child's own check set. Coordinates are transported as exact rationals and serialized to JSON numbers only at this export boundary (a decimal string is not emitted). Opt-in `repair_float_noise=True` (off by default, so the inherited layout exports unchanged) applies `honest_rescale` only when the diagnostic shows spacing-only dishonesty inside the board's 1e-9 float band with occupancy within the layer count; exact honesty is then asserted on the rescaled rationals and on the emitted numbers, the radius claim is recomputed on the emitted entry, and the factor is named in the provenance notes. The claim is the four-decimal round-up of the exact radius, computed by integer arithmetic on the exact squared diameter, so it is an upper bound on the real value rather than on a floating-point measurement of it; the verifier parses the same decimal, so claim and entry cannot drift apart."
  },
  "gate_realization": {
   "no_operation_id": "A logical gate leaves C = (Q, X, Z, pres, used) unchanged and mints no taxonomy operation identifier (spec/TAXONOMY.md §3.8).",

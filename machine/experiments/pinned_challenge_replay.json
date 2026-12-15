@@ -160,7 +160,7 @@
           "tier": "upper_bound"
         }
       },
-      "distance_not_refuted": "no lighter logical in 2900 RIS trials (seed 1312275963)",
+      "distance_not_refuted": "no lighter logical in 2900 RIS trials (seed 1944058097)",
       "failed_checks": []
     },
     "interpretation": "The propagation path used the parent's exhaustive lower bound, C-ADD-CHECK monotonicity, and child logical witnesses. The second exact enumeration was an independent experiment-only check, not part of the consumer path."
@@ -223,15 +223,15 @@
         "k": 2,
         "intervals": {
           "d": {
-            "lower": 0,
+            "lower": 2,
             "upper": 2
           },
           "d_X": {
-            "lower": 0,
+            "lower": 2,
             "upper": 3
           },
           "d_Z": {
-            "lower": 0,
+            "lower": 2,
             "upper": 2
           },
           "conditional_inputs": [],
@@ -326,10 +326,10 @@
           "tier": "upper_bound"
         }
       },
-      "distance_not_refuted": "no lighter logical in 2860 RIS trials (seed 894750698)",
+      "distance_not_refuted": "no lighter logical in 2860 RIS trials (seed 2096355241)",
       "failed_checks": []
     },
-    "interpretation": "The consumer prunes target 3 from a valid weight-2 upper witness. Post-hoc exhaustive enumeration finds the child's distance to be 2, so the transported upper bound is exact on this instance, and the spliced sector is unchanged at 3 as the source's sector-wise relation predicts. The randomized verifier's failure to find a lighter logical is consistent with that, and is still not a lower-bound certificate: it is a randomized refutation, and the ledger's lower endpoint remains 0."
+    "interpretation": "The consumer prunes target 3 from a valid weight-2 upper witness. Post-hoc exhaustive enumeration finds the child's distance to be 2, so the transported upper bound is exact on this instance, and the spliced sector is unchanged at 3 as the source's sector-wise relation predicts. The randomized verifier's failure to find a lighter logical is consistent with that, and is still not a lower-bound certificate: it is a randomized refutation. The ledger's lower endpoints are the graft floor 2 (JUDGMENT_LAYER.md section 2b), which comes from the coverage guard, not from the verifier."
   },
   "deletion": {
     "parent": "codes/119-34-5.json",
@@ -552,7 +552,7 @@
           "tier": "upper_bound"
         }
       },
-      "distance_not_refuted": "no lighter logical in 7260 RIS trials (seed 1213695906)",
+      "distance_not_refuted": "no lighter logical in 7260 RIS trials (seed 226403510)",
       "failed_checks": []
     },
     "interpretation": "The supplied challenge witnesses tighten the upper bound to 3, so target distance 4 is pruned without an exact distance run. The calculus does not infer a lower bound or claim the exact child distance."

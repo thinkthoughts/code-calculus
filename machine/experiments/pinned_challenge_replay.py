@@ -358,8 +358,10 @@ def run_graft_replay(challenge_root, output_dir):
             "spliced sector is unchanged at 3 as the source's sector-wise "
             "relation predicts. The randomized verifier's failure to find a "
             "lighter logical is consistent with that, and is still not a "
-            "lower-bound certificate: it is a randomized refutation, and the "
-            "ledger's lower endpoint remains 0."
+            "lower-bound certificate: it is a randomized refutation. The "
+            "ledger's lower endpoints are the graft floor 2 (JUDGMENT_LAYER.md "
+            "section 2b), which comes from the coverage guard, not from the "
+            "verifier."
         ),
     }
 

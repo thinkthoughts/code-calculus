@@ -113,7 +113,7 @@ class FirstPartyCallersTests(unittest.TestCase):
 
     def test_no_boolean_true_verifier_in_markdown_examples(self):
         # Only fenced code blocks: an example someone would copy. Prose that
-        # names the old call (the diary, the changelog) is not an example.
+        # names the old call (the decision log, the changelog) is not an example.
         offenders = []
         for path in glob.glob(os.path.join(ROOT, "**", "*.md"),
                               recursive=True):

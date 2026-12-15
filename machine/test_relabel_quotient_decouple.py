@@ -294,8 +294,11 @@ class QuotientFromSymmetryTests(unittest.TestCase):
         symmetry = [self.translation(1, 0), self.translation(0, 1)]
         ledger = DistanceLedger.for_constructed(self.state)
         record = new_applicability_record()
+        # Domination is off: since T1 (admitted 2026-12-11) every graft child
+        # carries the lower endpoint 2, ahead of each quotient's 0.
         results = plan(self.state, ledger, 3, quotient_moves=True,
-                       symmetry=symmetry, diagnostics=record)
+                       symmetry=symmetry, diagnostics=record,
+                       reduce_by_domination=False)
         quotients = [r for r in results
                      if r["operation"]["op"] == "A-QUOTIENT"]
         self.assertTrue(quotients)

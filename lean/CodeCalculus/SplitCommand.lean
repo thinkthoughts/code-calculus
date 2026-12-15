@@ -3,6 +3,7 @@ import CodeCalculus.ExactDistance
 import CodeCalculus.Refinement
 import CodeCalculus.ExactPermute
 import CodeCalculus.Gate6Exact
+import CodeCalculus.EvalWellFormedness
 
 /-!
 # `E-SPLIT`: separating deletion, factorization, exact decompositions, and conditional cell

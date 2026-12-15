@@ -107,6 +107,51 @@ class Row:
         return support_mask(self.support)
 
 @dataclass(frozen=True)
+class ImportedRow:
+    """What the import did with one presented row.
+
+    ``index`` is the row's position in the presentation's ``sector`` list.
+    A retained row has its ``Row.id`` in ``row_id``. A dropped row has
+    ``row_id`` ``None``, and ``combination`` names the retained rows whose sum
+    over F_2 it is (empty for a zero row). For a retained row ``combination``
+    is its own identifier, so in every case the presented row is the sum of
+    the rows ``combination`` names.
+    """
+
+    sector: str
+    index: int
+    support: Tuple[int, ...]
+    row_id: Optional[str]
+    combination: Tuple[str, ...]
+
+    @property
+    def retained(self):
+        return self.row_id is not None
+
+
+@dataclass(frozen=True)
+class ImportReport:
+    """One `ImportedRow` per presented row, X rows first, in presented order."""
+
+    rows: Tuple[ImportedRow, ...]
+
+    def sector_rows(self, sector):
+        return tuple(row for row in self.rows if row.sector == sector)
+
+    @property
+    def dropped(self):
+        """The dependent rows the import left out of the display."""
+        return tuple(row for row in self.rows if not row.retained)
+
+    def as_json(self):
+        return {sector: [{"index": row.index, "support": list(row.support),
+                          "row_id": row.row_id,
+                          "combination": list(row.combination)}
+                         for row in self.sector_rows(sector)]
+                for sector in ("X", "Z")}
+
+
+@dataclass(frozen=True)
 class CodeState:
     Q: Tuple[int, ...]
     rows: Tuple[Row, ...]
@@ -120,6 +165,17 @@ class CodeState:
         Rows retain their presented order after dependent rows are removed.
         Stabilizer entries are outside the CSS state model and are rejected;
         the declared ``k`` must match the imported row ranks.
+        `from_challenge_with_report` also says which rows were removed.
+        """
+        return cls.from_challenge_with_report(document)[0]
+
+    @classmethod
+    def from_challenge_with_report(cls, document):
+        """`from_challenge`, with an `ImportReport` on every presented row.
+
+        Returns ``(state, report)``. The state is the one `from_challenge`
+        returns; the report maps each presented row, by sector and position,
+        to the identifier it kept or to the retained rows it is the sum of.
         """
         try:
             if challenge_code_type(document) != "CSS":
@@ -133,19 +189,38 @@ class CodeState:
             Q = tuple(range(n))
             rows = []
             used = set()
+            imported = []
             for sector, prefix in (("X", "a"), ("Z", "b")):
-                selected_masks = []
-                index = 0
-                for support in checks[sector]:
+                # pivot -> (reduced vector, retained rows it is the sum of,
+                # as a bitmask over positions in ``retained``).
+                echelon = {}
+                retained = []
+                for index, support in enumerate(checks[sector]):
                     support = tuple(sorted(support))
-                    mask = support_mask(support)
-                    if in_span(mask, selected_masks):
-                        continue
-                    selected_masks.append(mask)
-                    index += 1
-                    identifier = "%s%d" % (prefix, index)
-                    rows.append(Row(identifier, sector, support))
-                    used.add(identifier)
+                    residue = support_mask(support)
+                    combo = 0
+                    while residue:
+                        pivot = residue.bit_length() - 1
+                        if pivot not in echelon:
+                            break
+                        vector, summands = echelon[pivot]
+                        residue ^= vector
+                        combo ^= summands
+                    if residue:
+                        identifier = "%s%d" % (prefix, len(retained) + 1)
+                        echelon[residue.bit_length() - 1] = (
+                            residue, combo | 1 << len(retained))
+                        retained.append(identifier)
+                        rows.append(Row(identifier, sector, support))
+                        used.add(identifier)
+                        combination = (identifier,)
+                    else:
+                        identifier = None
+                        combination = tuple(
+                            name for position, name in enumerate(retained)
+                            if combo >> position & 1)
+                    imported.append(ImportedRow(sector, index, support,
+                                                identifier, combination))
             state = cls(Q, tuple(rows), frozenset(used))
         except (KeyError, TypeError, ValueError, Malformed) as exc:
             raise Malformed("not a CSS qLDPC challenge document: %s" % exc)
@@ -154,7 +229,7 @@ class CodeState:
         if (not isinstance(declared_k, int) or isinstance(declared_k, bool)
                 or declared_k != state.k()):
             raise Malformed("declared k does not match the imported row ranks")
-        return state
+        return state, ImportReport(tuple(imported))
 
     def sector_rows(self, sector):
         return tuple(row for row in self.rows if row.sector == sector)
@@ -187,10 +262,10 @@ class CodeState:
             raise Malformed("live row identifiers must be unique")
         if not set(live_ids) <= set(self.used):
             raise Malformed("every live row identifier must be in used")
-        if any(identifier not in IDENTIFIERS for identifier in live_ids):
+        if any(identifier not in IDENTIFIER_RANK for identifier in live_ids):
             raise Malformed("live row identifiers must belong to the fixed "
                             "identifier enumeration")
-        if any(identifier not in IDENTIFIERS for identifier in self.used):
+        if any(identifier not in IDENTIFIER_RANK for identifier in self.used):
             raise Malformed("used identifiers must belong to the fixed "
                             "identifier enumeration")
         qset = set(self.Q)
@@ -347,10 +422,12 @@ class CodeState:
             frozenset(next_used),
         )
         _validate_output(result)
-        for remaining in remaining_q:
-            for check_sector in ("X", "Z"):
-                if not any(remaining in row.support for row in result.sector_rows(check_sector)):
-                    raise NoDerivation("E-GRAFT coverage condition fails")
+        for check_sector in ("X", "Z"):
+            covered = set()
+            for row in result.sector_rows(check_sector):
+                covered.update(row.support)
+            if not covered >= qset:
+                raise NoDerivation("E-GRAFT coverage condition fails")
         if result.k() != self.k():
             raise NoDerivation("E-GRAFT does not preserve k")
         return result
@@ -854,6 +931,21 @@ class CodeState:
 
     p_relabel = relabel
 
+    def contiguous_map(self):
+        """The increasing bijection from ``Q`` onto ``0 .. n - 1``."""
+        return {q: index for index, q in enumerate(self.Q)}
+
+    def renumber_qubits(self):
+        """`P-RELABEL` along `contiguous_map`: ``(state, mapping)``.
+
+        Restriction (`E-PEEL`, `E-GRAFT`, `E-PUNCTURE`) leaves a gap in the
+        qubit labels; a challenge document has none. ``mapping`` is what any
+        witness or operation written against this state must be transported
+        by (`machine.ingestion.export_challenge`). Row identifiers stay.
+        """
+        mapping = self.contiguous_map()
+        return self.relabel(mapping), mapping
+
     def decouple(self, periods, sites, ancillas, circuit, target_x, target_z):
         """E-DECOUPLE: certificate-checked translation-invariant decoupling (§4.57).
 
@@ -966,6 +1058,8 @@ __all__ = [
     'orthogonal',
     'challenge_code_type',
     'Row',
+    'ImportedRow',
+    'ImportReport',
     'CodeState',
     'relabel_pairs',
 ]

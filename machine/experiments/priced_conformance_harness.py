@@ -19,7 +19,7 @@ transits is checked under at least one nonzero lower endpoint -- the
 lower-endpoint transport rules ``OBL-PRICED-INTERVAL-SOUNDNESS`` depends on
 are the ones a zero-seeded suite can never exercise.
 
-Report path (issue #235 / TODO item 12): the run must not dirty a tracked
+Report path (issue #235): the run must not dirty a tracked
 file, so the JSON report goes to ``priced_conformance_report.json`` in the system temporary directory (see ``DEFAULT_REPORT_PATH``)
 by default; set ``PRICED_CONFORMANCE_REPORT`` to another path to override it,
 or to ``-`` to skip writing a report entirely.  The case count defaults to
@@ -1423,7 +1423,7 @@ def main():
         "required_variants_without_nonzero_lower_case")}, indent=2))
 
     # Write the report to an untracked path only: a run must never dirty a
-    # tracked file (issue #235, TODO item 12).
+    # tracked file (issue #235).
     out_path = _report_path()
     if out_path:
         try:

@@ -58,7 +58,7 @@ at the start, before searching.  The record of
 ``priced_calculus.sector_swap_exploitation`` states the reason and the
 full-distance invariance; the swap is a presentation symmetry exploited
 for a sector-specific target, never a distance move
-(`design/DERIVED_RELATIONS.md` §2b).
+(`DERIVED_RELATIONS.md` §2b).
 """
 
 
@@ -112,6 +112,7 @@ from machine.connectivity import board_connected
 from machine.move_families import (  # noqa: E402
     BY_ID as _REGISTRY_BY_ID,
     FAMILIES as _REGISTRY,
+    CROSS_SORT_FAMILIES,
     enumerate_moves,
     resolve_families,
 )
@@ -2616,7 +2617,8 @@ def bounded_support_search(state, *, sectors=("X", "Z"), max_weight=None,
                            budget=DEFAULT_SUPPORT_BUDGET, seed=None,
                            order_labels=None, layout=None, parent=None,
                            coordinates=None, layout_aware=False,
-                           information_set_trials=0, information_set_seed=0):
+                           information_set_trials=0, information_set_seed=0,
+                           information_set_backend=None):
     """Bounded search over supports for logical operators of ``state``.
 
     The supports of ``state.Q`` are enumerated in increasing weight, and
@@ -2643,7 +2645,10 @@ def bounded_support_search(state, *, sectors=("X", "Z"), max_weight=None,
     light vectors of that sector's logical cosets, seeded by
     ``information_set_seed``, and the lightest one that passes
     ``validate_witness`` becomes the sector's witness, marked
-    ``"procedure": "information set"``.  The enumeration reaches weight 2
+    ``"procedure": "information set"``.  ``information_set_backend``
+    injects a consumer accelerator for that stage (same contract, its
+    own stream; named in the record's ``information_set`` block).
+    The enumeration reaches weight 2
     or 3 on blocks of a few dozen qubits; this stage reaches witnesses at
     the distances of the qLDPC board.  Such a witness is not the lightest in
     any exhausted region, so ``exhaustive_weight`` keeps the enumeration's
@@ -2729,13 +2734,15 @@ def bounded_support_search(state, *, sectors=("X", "Z"), max_weight=None,
         raise Malformed("information_set_trials must be a nonnegative integer")
     information_set = None
     if information_set_trials and open_sectors:
-        from machine.witness_search import information_set_witness
+        from machine.witness_search import information_set_witness, witness_backend_name
         information_set = {"trials": information_set_trials,
                            "seed": information_set_seed, "run": {}}
+        if information_set_backend is not None:
+            information_set["backend"] = witness_backend_name(information_set_backend)
         for sector in list(open_sectors):
             support, run = information_set_witness(
                 state, sector, trials=information_set_trials,
-                seed=information_set_seed)
+                seed=information_set_seed, backend=information_set_backend)
             information_set["run"][sector] = run
             if support is not None:
                 found[sector] = {"support": list(support), "value": len(support),
@@ -3266,7 +3273,14 @@ def plan(state, ledger, target=None, *, include_disconnected=False, structural=T
         raise TypeError("plan() got unexpected keyword argument(s): %s"
                         % ", ".join(_unknown))
     _rebase_flag = bool(rebase or rebase_candidates or include_rebase or rebase_moves)
+    if not hasattr(state, "sector_rows"):
+        raise Malformed("plan is CSS-only: a stabilizer-sort state is expanded "
+                        "by machine.stabilizer_source.StabilizerSource")
     _families = None if families is None else resolve_families(families)
+    if _families is not None and CROSS_SORT_FAMILIES & set(_families):
+        raise Malformed("plan does not propose the cross-sort families %s; "
+                        "machine.stabilizer_source.StabilizerSource does"
+                        % ", ".join(sorted(CROSS_SORT_FAMILIES & set(_families))))
     if _families is not None:
         add_check = _families.get("C-ADD-CHECK", False)
         split = _families.get("E-SPLIT", False)
@@ -4834,6 +4848,10 @@ def command_verifier(argv, *, timeout=600, parse=None, document=None,
     ``d`` too). A nonzero exit, a timeout, or output that does not parse
     gives ``None``; ``plan`` keeps such a child and counts it
     (``verifier_unanswered``), and warns when no child got an answer.
+    The verifier takes an optional round ``deadline`` (`takes_deadline`,
+    a `time.monotonic` value): the subprocess timeout is then the
+    smaller of ``timeout`` and the time left, and an expiry of that
+    deadline raises `TimeoutError` instead of giving ``None``.
 
     The defaults fit the qldpc-challenge dry-run as it stands (checked
     2026-11-28): ``cli/qldpc.py submit`` accepts such a draft, and with
@@ -4859,6 +4877,7 @@ def command_verifier(argv, *, timeout=600, parse=None, document=None,
     import os as _os
     import subprocess as _subprocess
     import tempfile as _tempfile
+    import time as _time
 
     argv = [str(part) for part in argv]
     if not argv:
@@ -4884,7 +4903,13 @@ def command_verifier(argv, *, timeout=600, parse=None, document=None,
     build = document or _default_document
     read = parse or _default_parse
 
-    def verify(state):
+    def verify(state, deadline=None):
+        effective = timeout
+        if deadline is not None:
+            remaining = deadline - _time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("verifier deadline has passed")
+            effective = remaining if timeout is None else min(timeout, remaining)
         handle = _tempfile.NamedTemporaryFile(
             "w", suffix=".json", prefix="cc-verify-", delete=False)
         try:
@@ -4893,8 +4918,12 @@ def command_verifier(argv, *, timeout=600, parse=None, document=None,
             try:
                 done = _subprocess.run(argv + [handle.name], cwd=cwd,
                                        capture_output=True, text=True,
-                                       timeout=timeout)
-            except (OSError, _subprocess.TimeoutExpired):
+                                       timeout=effective)
+            except _subprocess.TimeoutExpired:
+                if deadline is not None and _time.monotonic() >= deadline:
+                    raise TimeoutError("verifier passed its deadline") from None
+                return None
+            except OSError:
                 return None
             if done.returncode != 0:
                 return None
@@ -4906,6 +4935,7 @@ def command_verifier(argv, *, timeout=600, parse=None, document=None,
             _os.unlink(handle.name)
 
     verify.argv = list(argv)
+    verify.takes_deadline = True
     return verify
 
 

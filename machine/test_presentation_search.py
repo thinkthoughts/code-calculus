@@ -241,6 +241,69 @@ class PresentationSearchTests(unittest.TestCase):
                 child_claimed=(4, 2, 3),
             )
 
+    def test_report_can_omit_or_cap_the_candidate_payload(self):
+        """include_candidates=False and top_k bound the serialized report."""
+        state = _tighterable_fixture()
+        ledger = DistanceLedger(
+            Interval(2, 2),
+            {"X": Interval(2, 2), "Z": Interval(2, 2)},
+        )
+        full = search_presentations(state, ledger, 2, budget=10)
+        self.assertGreater(len(full["candidates"]), 0)
+        compact = search_presentations(state, ledger, 2, budget=10,
+                                       include_candidates=False)
+        self.assertIsNone(compact["candidates"])
+        self.assertEqual(compact["candidates_dropped"],
+                         len(full["candidates"]))
+        self.assertEqual(compact["presentations_evaluated"],
+                         full["presentations_evaluated"])
+        self.assertEqual(compact["best_w"], full["best_w"])
+        capped = search_presentations(state, ledger, 2, budget=10, top_k=2)
+        self.assertEqual(len(capped["candidates"]), 2)
+        self.assertEqual(capped["candidates_dropped"],
+                         len(full["candidates"]) - 2)
+        # an improving candidate is never dropped: the best one is first
+        if full["improved"]:
+            self.assertEqual(capped["candidates"][0]["operation"],
+                             full["best_move"])
+
+    def test_column_automorphism_moves_matches_the_candidate_family(self):
+        """The public enumerator finds what presentation_candidates yields."""
+        from machine.presentation_search import column_automorphism_moves
+
+        state = _no_improvement_fixture()
+        public = column_automorphism_moves(state, include_swaps=True)
+        family = [op for op in presentation_candidates(
+            state, include_column_cnot=True, include_row_mix=False,
+            skip_column_swaps=False)]
+        self.assertEqual(len(public["moves"]), len(family))
+        self.assertFalse(public["truncated"])
+        self.assertEqual(public["pairs_scanned"], public["pairs_total"])
+        for move in public["moves"]:
+            self.assertEqual(move["op"], "C-COLUMN-CNOT")
+            child = apply_operation(state, move)
+            self.assertEqual(child.n(), state.n())
+
+    def test_column_automorphism_moves_bounds_report_its_truncation(self):
+        from machine.presentation_search import column_automorphism_moves
+
+        state = _no_improvement_fixture()
+        bounded = column_automorphism_moves(state, max_pairs=3)
+        self.assertEqual(bounded["pairs_scanned"], 3)
+        self.assertTrue(bounded["truncated"])
+        self.assertEqual(bounded["pairs_total"], 4 * 3)
+        budgeted = column_automorphism_moves(state, budget=0)
+        self.assertEqual(budgeted["moves"], [])
+        deadline = _past_deadline()
+        timed = column_automorphism_moves(state, deadline=deadline)
+        self.assertLessEqual(timed["pairs_scanned"], timed["pairs_total"])
+        self.assertLess(timed["seconds"], 5.0)
+
+
+def _past_deadline():
+    import time
+    return time.monotonic() - 0.001
+
 
 if __name__ == "__main__":
     unittest.main()

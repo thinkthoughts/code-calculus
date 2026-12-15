@@ -26,6 +26,8 @@ import itertools
 
 from machine.board import point_dominated
 from machine.constructor_samplers import ConstructorSource, sample_two_block
+from machine.search_lower_bounds import has_lower
+from machine.search_targets import note_off_target
 from machine.state import Malformed, NoDerivation
 
 
@@ -57,6 +59,7 @@ class UnarySource(Source):
     """
 
     name = "unary"
+    checkpoint_attrs = ()   # no position of its own: it reads the beam
 
     DEFAULT_FAMILIES = {
         "C-DELETE-CHECK": True, "E-PEEL": True, "E-PUNCTURE": True,
@@ -73,8 +76,11 @@ class UnarySource(Source):
 
     def propose(self, budget, *, beam, rng):
         from machine.planner import plan
+        # `plan` is CSS-only: stabilizer-sort states the beam may hold
+        # are expanded by `machine.stabilizer_source`.
         parents = [entry for entry in beam
-                   if self.max_n is None or entry["state"].n() <= self.max_n]
+                   if (self.max_n is None or entry["state"].n() <= self.max_n)
+                   and hasattr(entry["state"], "sector_rows")]
         if not parents:
             return []
         out = []
@@ -90,10 +96,14 @@ class UnarySource(Source):
                 continue
             rng.shuffle(children)
             for child in children:
-                out.append(_candidate(self.name, child["state"], child["ledger"], {
-                    "operation": child["operation"],
-                    "parent": parent.get("label"),
-                }))
+                provenance = {"operation": child["operation"],
+                              "parent": parent.get("label")}
+                if has_lower(child["ledger"]) and child.get("lower_transport"):
+                    # How each lower endpoint moved across the step
+                    # (`planner.lower_bound_transport`).
+                    provenance["lower_transport"] = child["lower_transport"]
+                out.append(_candidate(self.name, child["state"], child["ledger"],
+                                      provenance))
                 if len(out) >= budget:
                     return out
         return out
@@ -130,24 +140,61 @@ class FactorSource(Source):
     pair out.  Factors equal up to a qubit relabeling (exact canonical form,
     for factors of at most ``canonical_max_n`` qubits) are kept once, so
     their products are not built twice.
+
+    With ``grow`` the library takes in the search's promising finds of at
+    most ``grow_max_n`` qubits from the beam it is handed (labelled by the
+    beam's label, so lineage follows them), and the pairs with each new
+    factor join the ranked queue. A source that has already run dry and
+    been stopped by the search does not restart.
     """
 
     name = "factor"
     OPERATIONS = ("A-PRODUCT", "A-CONCAT")
+    checkpoint_attrs = ("_queue", "off_target_pairs", "off_target_points", "factors",
+                        "_grown")
 
     def __init__(self, factors, board_entries, *, max_n=400, operations=None,
-                 canonical_max_n=24):
+                 canonical_max_n=24, grow=False, grow_max_n=24):
         self.factors = _distinct_factors(factors, canonical_max_n)
         self.board = list(board_entries)
         self.max_n = max_n
         self.operations = tuple(operations or self.OPERATIONS)
+        self.canonical_max_n = canonical_max_n
+        self.grow = grow
+        self.grow_max_n = grow_max_n
+        self._grown = set()
         self._queue = None
+        self.targets = None
+        self.off_target_pairs = 0
+        self.off_target_points = {}
 
-    def _predictions(self):
+    def set_targets(self, targets):
+        """Aim at ``targets`` (`machine.search_targets.TargetSet`): pairs whose
+        predicted ``(n, k, w)`` is in no target are dropped, and the rest are
+        ranked by predicted headroom. The prediction is the planner's
+        (`compositional_pool.predict_*`): a pair it places off target is
+        not built, even if the built code would have landed elsewhere."""
+        if self._queue is not None:
+            raise Malformed("set the targets before the first proposal")
+        self.targets = targets
+
+    def diagnostics(self):
+        """Pairs dropped as off target and where their predicted ``(n, k,
+        w)`` landed (`search_targets.note_off_target`); both stay zero
+        and empty without targets."""
+        return {"off_target_pairs": self.off_target_pairs,
+                "off_target_points": dict(self.off_target_points)}
+
+    def _predictions(self, pairs=None):
+        """The ranked queue entries for ``pairs`` of factor indices (all
+        ordered pairs by default)."""
         from machine.compositional_pool import (
             predict_concat_params, predict_product_params)
         queue = []
-        for (i, left), (j, right) in itertools.product(enumerate(self.factors), repeat=2):
+        if pairs is None:
+            pairs = itertools.product(range(len(self.factors)), repeat=2)
+        for i, j in pairs:
+            left, right = self.factors[i], self.factors[j]
             for op in self.operations:
                 if op == "A-PRODUCT":
                     if j < i:
@@ -166,14 +213,53 @@ class FactorSource(Source):
                     continue
                 # Rank by the predicted k d^2 / n, unknown d last.
                 merit = -1.0 if d is None else k * d * d / n
+                if self.targets is not None:
+                    if not self.targets.contains(n, k, w):
+                        self.off_target_pairs += 1
+                        note_off_target(self.off_target_points, n, k, w)
+                        continue
+                    headroom = self.targets.headroom(point, self.board)
+                    if headroom is not None and headroom < 0:
+                        # The predicted d is an upper bound: it cannot reach.
+                        self.off_target_pairs += 1
+                        note_off_target(self.off_target_points, n, k, w)
+                        continue
+                    # Most headroom first, an unknown d after a known one.
+                    merit = (-1.0 if headroom is None else 1.0 + headroom, merit)
+                    queue.append(((-merit[0], -merit[1]), n, i, j, op))
+                    continue
                 queue.append((-merit, n, i, j, op))
         queue.sort()
         return queue
+
+    def _take_in(self, beam):
+        """Add the beam's promising finds to the library (``grow``)."""
+        added = []
+        for entry in beam:
+            label = entry.get("label")
+            if (not entry.get("promising") or not label or label in self._grown
+                    or entry["state"].n() > self.grow_max_n):
+                continue
+            self._grown.add(label)
+            before = len(self.factors)
+            factor = {"state": entry["state"], "ledger": entry["ledger"], "label": label}
+            self.factors = _distinct_factors(self.factors + [factor], self.canonical_max_n)
+            if len(self.factors) > before:
+                added.append(len(self.factors) - 1)
+        if added:
+            new = set(added)
+            pairs = [(i, j) for i in range(len(self.factors))
+                     for j in range(len(self.factors)) if i in new or j in new]
+            self._queue.extend(self._predictions(pairs))
+            self._queue.sort()
+        return added
 
     def propose(self, budget, *, beam, rng):
         from machine.planner import compositional_search
         if self._queue is None:
             self._queue = self._predictions()
+        if self.grow:
+            self._take_in(beam)
         out = []
         while self._queue and len(out) < budget:
             _, _, i, j, op = self._queue.pop(0)

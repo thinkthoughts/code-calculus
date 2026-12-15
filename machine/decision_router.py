@@ -180,6 +180,46 @@ class DecisionRouter:
             abstained=not selected,
         )
 
+    def score_candidate(self, export: Mapping[str, Any], candidate: Mapping[str, Any], *,
+                        backend: Optional[str] = None) -> float:
+        """The named backend's checked, advisory score for one export candidate.
+
+        Used to compare candidates from different exports (for example, the
+        next candidate of each family when one verifier budget is shared).
+        The score orders candidates only; it is never a distance value.
+        """
+        return self._model(backend)._checked_score(candidate, export["parent"])
+
+    def observe(self, export: Mapping[str, Any], record: Any, *,
+                backend: Optional[str] = None, **kwargs: Any) -> bool:
+        """Pass a verification outcome to a backend that learns from it.
+
+        ``record`` is a ``Decision`` (with ``attach_outcome`` already applied)
+        or a decision log record: a mapping whose ``outcome`` lists the
+        candidates verification spoke about. The backend is ``backend``, else
+        the record's own ``backend``, else the default. A backend without an
+        ``observe_outcome`` method is left alone and ``False`` is returned.
+        Feedback changes only the policy's future ordering; it never changes a
+        verdict, an interval, or a recorded outcome.
+        """
+        if isinstance(record, Decision):
+            record = record.as_log_record()
+        if not isinstance(record, Mapping):
+            raise ValueError("record must be a Decision or a decision log record")
+        name = backend if backend is not None else record.get("backend")
+        model = self._model(name)
+        observe = getattr(model, "observe_outcome", None)
+        if not callable(observe):
+            return False
+        observe(export, record, **kwargs)
+        return True
+
+    def _model(self, backend: Optional[str]) -> DecisionModel:
+        name = self._default if backend is None else backend
+        if name not in self._backends:
+            raise ValueError(f"unknown backend {name!r}")
+        return self._backends[name]
+
 
 def attach_outcome(decision: Decision, outcome: Mapping[str, Any]) -> Decision:
     """Record what verification said about the selected candidates.

@@ -45,9 +45,10 @@ over the same namespace) and the direct-sum law on well-formed factors with
 disjoint namespaces (`exactDist_directSumState`, `ExactDirectSum.lean`).
 `glue_expr_sound_exact` therefore keeps one hypothesis, a premise by
 decision and not a missing proof: the well-formedness of the two factors.
-The glued state's own well-formedness is a premise of the rule
-`EvalExpr.glue` (`evalExpr_glue_implies_wf`), as the §4.31 card states it,
-and is not derived from the factors. `glueLedger` sets every upper endpoint
+The rule `EvalExpr.glue` takes the order-wise seam conditions
+`SeamsAdmissible` as its premise (`evalExpr_glue_implies_seamsAdmissible`);
+the glued state's well-formedness is derived from the factors' and those
+conditions (`wf_glueState_of_seamsAdmissible`, §4.76). `glueLedger` sets every upper endpoint
 to `+∞` (the seam certificate is an admission premise and sets no endpoint,
 `spec/JUDGMENT_LAYER.md` §2e), so no statement here takes a hypothesis
 about the glued distance; upper endpoints come from witnesses validated in
@@ -123,7 +124,7 @@ theorem exactDist_extend_nil {adds : List (Sector × List Nat)} {s s' : CodeStat
       leOpt (exactDist s).z (exactDist s').z := by
   have hs' : s' = extendState s [] adds := by
     cases h with
-    | extend _ hs' _ _ => exact hs'
+    | extend _ hs' _ => exact hs'
   subst hs'
   have hperm : (extendState s [] adds).Q.Perm s.Q := by
     show (sortNat ((s.Q ++ []).eraseDups)).Perm s.Q
@@ -137,50 +138,10 @@ theorem exactDist_extend_nil {adds : List (Sector × List Nat)} {s s' : CodeStat
   rw [← hreorder]
   exact exactDist_le_of_rows_sublist rfl (List.sublist_append_left _ _)
 
-/-! ## The combined statement for the exact distance -/
+/-! ## The combined statement for the exact distance
 
-/-- `gate6_interval_soundness` for the exact distance. Every distance
-    relation is a theorem: the full-distance identity, the `k = 0` reading,
-    and the deletion, addition, graft, rebase, Hadamard, peel, and `Δ = ∅`
-    extension relations. The priced inputs of `Hyp` are the only hypotheses
-    left. -/
-theorem gate6_interval_soundness_exact
-  (H : Hyp)
-  : ∀ (L : DistanceLedger) (s s' : CodeState) (m : Command),
-      EncodingWellFormed s →
-      Eval m s s' →
-      HypTrue exactDist H m s s' →
-      LedgerSound (exactDist s) L →
-      LedgerSound (exactDist s') (propagateGate6K m s s' L H) :=
-  gate6_interval_soundness exactDist exactDist_full exactDist_k0
-    (fun _ _ _ _ h => exactDist_delete h)
-    (fun _ _ _ _ _ h => exactDist_add h)
-    (fun _ _ _ _ _ hwf h => exactDist_graft_relations hwf h)
-    (fun σ M s s' hwf h => by
-      cases h with
-      | rebase _ hok hs' _ =>
-          subst hs'
-          exact exactDist_rebaseState s σ M hwf.1 hok)
-    (fun T s s' _ h hT hp => by
-      cases h with
-      | hadamardSplit hsub _ _ _ _ _ =>
-          exact absurd hp (not_coversQ_of_properSubset hsub)
-      | hadamard _ hs' _ =>
-          subst hs'
-          cases T with
-          | nil => exact absurd rfl hT
-          | cons a T' => exact exactDist_swapState s)
-    (fun T s s' hwf h hT hnc => by
-      cases h with
-      | hadamard hg _ _ =>
-          rcases hg with hp | hn
-          · exact absurd (coversQ_of_perm hp) hnc
-          · exact absurd hn hT
-      | hadamardSplit _ hguard hs' _ _ _ =>
-          subst hs'
-          exact exactDist_splitHadamardState s hwf.1 T hguard)
-    (fun _ _ _ _ _ hwf h => exactDist_peel_relations hwf h)
-    (fun _ _ _ hwf h => exactDist_extend_nil hwf h) H
+`gate6_interval_soundness_exact` is in `EvalWellFormedness.lean`, which
+supplies the well-formedness preservation of every rule. -/
 
 /-! ## `E-GLUE` as the constructor `StateExpr.glue` -/
 

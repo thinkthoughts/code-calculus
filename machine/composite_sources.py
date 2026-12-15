@@ -26,16 +26,27 @@ group covers, which `designed_samplers.TwoBlockLiftSource` builds as
 `L-GROUP-ALGEBRA` codes over the doubled group; for a base with ``k >= 1``
 those are not `A-DOUBLE` evaluations (``spec/TAXONOMY.md`` section 2.16).
 
-Every child starts at ``DistanceLedger.for_constructed`` (``[0, +inf)``): no
-glue certificate, constructor cell or factor distance is read, so its distance
-comes only from the frontier search's witness search and verifier. Search
-control only.
+Neither the quotient source nor a pair source proposes a child with
+``k = 0`` or one the board's connectivity rule refuses
+(`connectivity.board_connected`, the rule `FrontierSearch.evaluate`
+applies): such a child is counted in the source's `diagnostics` instead and
+takes none of the round's budget.
+
+By default every child starts at ``DistanceLedger.for_constructed``
+(``[0, +inf)``): no glue certificate, constructor cell or factor distance is
+read, so its distance comes only from the frontier search's witness search
+and verifier. The one exception is opt-in: ``GlueSource(...,
+carry_lower=True)`` derives each glue child's ledger from its factors'
+(`glue_child_ledger`), by the admitted transport the glue factors through,
+with no seam certificate. Search control only.
 """
 
 import itertools
 
+from machine.connectivity import board_connected
 from machine.constructors import construct
-from machine.intervals import DistanceLedger
+from machine.intervals import (DistanceLedger, _transport_interval, close_full_lower,
+                               glue_seam_states)
 from machine.state import CodeState, Malformed, NoDerivation
 
 
@@ -47,6 +58,26 @@ def _child(source, state, provenance):
 
 def _usable(state, max_n):
     return state.k() >= 1 and (max_n is None or state.n() <= max_n)
+
+
+def _screen(state, max_n, counts):
+    """Whether a pair source proposes ``state``; otherwise count why not.
+
+    ``k_zero`` and ``too_large`` are the `_usable` filter, ``disconnected``
+    the board's connectivity rule (`connectivity.board_connected`, the rule
+    `FrontierSearch.evaluate` applies), checked last because it is the
+    costliest. A child refused here takes none of the round's budget.
+    """
+    if state.k() < 1:
+        counts["k_zero"] += 1
+    elif max_n is not None and state.n() > max_n:
+        counts["too_large"] += 1
+    elif not board_connected(state):
+        counts["disconnected"] += 1
+    else:
+        counts["proposed"] += 1
+        return True
+    return False
 
 
 def _cyclic_subgroups(state, symmetry):
@@ -88,7 +119,9 @@ class QuotientSource:
     cyclic subgroups (`_cyclic_subgroups`) are tried; a state without it is
     tried with the free cyclic shifts of its qubit order
     (`planner.quotient_candidate_specs`).  `construct` refuses an action
-    that is not a free symmetry of the code.
+    that is not a free symmetry of the code.  A child the board's
+    connectivity rule refuses is not proposed, so it takes none of the
+    round's budget.
 
     The source has no parents of its own: it reads the search's beam, which
     holds the ``--parents`` seeds and the states other sources keep.  Run
@@ -97,6 +130,7 @@ class QuotientSource:
     """
 
     name = "A-QUOTIENT"
+    checkpoint_attrs = ("tried", "counts")   # `machine.search_checkpoint`
 
     def __init__(self, *, max_parent_n=400):
         self.max_parent_n = max_parent_n
@@ -104,7 +138,7 @@ class QuotientSource:
         self.counts = {"calls": 0, "beam_empty": 0, "parents_considered": 0,
                        "parent_too_large": 0, "parent_already_tried": 0,
                        "parent_without_action": 0, "actions_tried": 0,
-                       "refused": 0, "k_zero": 0, "proposed": 0}
+                       "refused": 0, "k_zero": 0, "disconnected": 0, "proposed": 0}
 
     def propose(self, budget, *, beam, rng):
         from machine.frontier_search import state_fingerprint
@@ -137,13 +171,15 @@ class QuotientSource:
                 except (Malformed, NoDerivation, ValueError):
                     counts["refused"] += 1
                     continue
-                if _usable(child, None):
+                if not _usable(child, None):
+                    counts["k_zero"] += 1
+                elif not board_connected(child):
+                    counts["disconnected"] += 1
+                else:
                     counts["proposed"] += 1
                     out.append(_child(self.name, child, {
                         "constructor": "A-QUOTIENT", "parent": entry.get("label"),
                         "order": len(spec["action"])}))
-                else:
-                    counts["k_zero"] += 1
                 if len(out) >= budget:
                     return out
         return out
@@ -230,17 +266,33 @@ class CliffordImageSource:
     def exhausted(self):
         return not self.queue
 
+    # The position is how many entries were taken off the queue, not the
+    # queue itself (the board's stabilizer documents).
+    def checkpoint_state(self):
+        return {"checked": self.checked, "counts": dict(self.counts)}
+
+    def restore_state(self, state):
+        del self.queue[:max(0, state["checked"] - self.checked)]
+        self.checked = state["checked"]
+        self.counts = dict(state["counts"])
+
     def diagnostics(self):
         """Counts of the entries considered and why each yielded nothing."""
         return dict(self.counts, unchecked=len(self.queue))
 
 
 class _PairSource:
-    """A source over ordered pairs of a factor library, in a random order."""
+    """A source over ordered pairs of a factor library, in a random order.
+
+    A built child is proposed only if `_screen` passes it; `diagnostics`
+    counts the children it refused and why (``k_zero``, ``too_large``,
+    ``disconnected``) and those it proposed.
+    """
 
     def __init__(self, factors, *, max_n=500, symmetric=False):
         self.factors = list(factors)
         self.max_n = max_n
+        self.counts = {"k_zero": 0, "too_large": 0, "disconnected": 0, "proposed": 0}
         pairs = (itertools.combinations(range(len(self.factors)), 2) if symmetric
                  else itertools.product(range(len(self.factors)), repeat=2))
         self.pairs = list(pairs)
@@ -255,6 +307,12 @@ class _PairSource:
 
     def exhausted(self):
         return self.shuffled and not self.pairs
+
+    def diagnostics(self):
+        """Counts of the built children, by why each was or was not proposed."""
+        return dict(self.counts)
+
+    checkpoint_attrs = ("pairs", "shuffled", "counts")   # `machine.search_checkpoint`
 
 
 def _free_code(size):
@@ -379,7 +437,7 @@ class PullbackSource(_PairSource):
                                    "interface": interface, "phi1": phi1, "phi2": phi2})["state"]
             except (Malformed, NoDerivation, ValueError):
                 continue
-            if _usable(child, self.max_n):
+            if _screen(child, self.max_n, self.counts):
                 out.append(_child(self.name, child, {
                     "constructor": "A-PULLBACK", "interface": len(classes1),
                     "factors": (self.factors[i].get("label"), self.factors[j].get("label"))}))
@@ -412,7 +470,7 @@ class PushoutSource(_PairSource):
                                    "subcode": sub, "psi1": psi1, "psi2": psi2})["state"]
             except (Malformed, NoDerivation, ValueError):
                 continue
-            if _usable(child, self.max_n):
+            if _screen(child, self.max_n, self.counts):
                 out.append(_child(self.name, child, {
                     "constructor": "A-PUSHOUT", "shared": size,
                     "factors": (self.factors[i].get("label"), self.factors[j].get("label"))}))
@@ -421,19 +479,134 @@ class PushoutSource(_PairSource):
         return out
 
 
+LOWER_DERIVATION = "C-DIRECT-SUM + C-ADD-CHECK x %d"
+
+
+def glue_child_ledger(left, left_ledger, right, right_ledger, seams, child):
+    """The glue child's ledger from its factors', with no seam certificate.
+
+    ``right`` and ``right_ledger`` are already relabeled apart from ``left``
+    (`compositional_pool.relabel_disjoint`); ``child`` is
+    ``left.glue(right, seam_checks=seams)``. The ledger is derived by the
+    transport the glue factors through (OPERATIONAL_SEMANTICS.md §4.31,
+    *State update*: the direct sum, then the seam additions in order, as
+    `intervals.glue_seam_states` lists them): ``propagate`` with
+    `C-DIRECT-SUM` on the direct sum, the factors' witnesses recorded where
+    they validate there, then one `C-ADD-CHECK` ``propagate`` per seam
+    check. The full lower endpoint is finally closed by
+    `intervals.close_full_lower` (``d = min(d_X, d_Z)``; `C-ADD-CHECK`
+    already applies it, so this matters only with no seam check). Its
+    endpoints are those `DistanceLedger.glue_lower_bounds` gives the same
+    pair: lower endpoints the minimum of the factors' (JUDGMENT_LAYER.md
+    §2b), upper endpoints only from factor witnesses that survive every seam
+    check.
+
+    The final state must equal ``child`` (same ``Q``, labeled rows and
+    ``used``); otherwise the derivation is not of this child and ``None``
+    is returned with the reason.
+
+    Returns ``(ledger, info)`` or ``(None, info)``; ``info`` is a dict for
+    the candidate's provenance. Raises nothing the consumer refuses with:
+    a refused step gives ``(None, info)``.
+    """
+    info = {"lower_derivation": LOWER_DERIVATION % len(seams)}
+    if not (isinstance(left_ledger, DistanceLedger)
+            and isinstance(right_ledger, DistanceLedger)):
+        info["lower_fallback"] = "refused: a factor has no ledger"
+        return None, info
+    try:
+        states = glue_seam_states(left, right, seams)
+        state = states[0]
+        ledger = left_ledger.propagate(
+            {"op": "C-DIRECT-SUM", "right_ledger": right_ledger}, state)
+        for factor_ledger in (left_ledger, right_ledger):
+            for side in ("X", "Z"):
+                for witness in factor_ledger.witnesses[side]:
+                    try:
+                        ledger.record_witness(state, side, witness["support"],
+                                              source="factor witness, carried "
+                                                     "through the direct sum")
+                    except (Malformed, NoDerivation):
+                        continue
+        for (sector, support), nxt in zip(seams, states[1:]):
+            ledger = ledger.propagate(
+                {"op": "C-ADD-CHECK", "sector": sector, "support": list(support)},
+                nxt, parent_state=state)
+            state = nxt
+    except (Malformed, NoDerivation, ValueError) as exc:
+        info["lower_fallback"] = "refused: %s" % exc
+        return None, info
+    if state != child:
+        info["lower_fallback"] = "the derived state's rows differ from the glue child's"
+        return None, info
+    try:
+        ledger.full = _transport_interval(
+            close_full_lower(ledger.full.lower, ledger.sector["X"].lower,
+                             ledger.sector["Z"].lower),
+            ledger.full.upper)
+    except NoDerivation as exc:
+        info["lower_fallback"] = "refused: %s" % exc
+        return None, info
+    ledger.conditions.append({
+        "cell": "E-GLUE child, ledger derived as %s" % info["lower_derivation"],
+        "status": "structural",
+        "source": ("OPERATIONAL_SEMANTICS.md §4.31 *State update* (the glue is "
+                   "the direct sum followed by the seam additions in order); "
+                   "JUDGMENT_LAYER.md §2b C-DIRECT-SUM and C-ADD-CHECK rows"),
+        "admitted_evaluation": False,
+        "note": ("no seam certificate was supplied or checked; the lower "
+                 "endpoints rest on the factors' conditions listed with this one"),
+    })
+    return ledger, info
+
+
 class GlueSource(_PairSource):
     """`E-GLUE` of two factors joined by proposed seam checks.
 
     The right factor is relabeled apart from the left
     (`compositional_pool.relabel_disjoint`), and each seam list
     `compositional_pool.propose_seam_checks` proposes gives one child.
+
+    With ``carry_lower`` each child's ledger is `glue_child_ledger` of its
+    factors' (lower endpoints the minimum of the factors', JUDGMENT_LAYER.md
+    §2b), and its provenance names the derivation; a child the derivation
+    does not reach falls back to ``[0, +inf)`` and is counted in
+    `diagnostics` under ``glue_lower_bounds``. No seam certificate is read or made: the child is still
+    not an admitted `E-GLUE` evaluation (``DistanceLedger.glue`` refuses
+    without one). Off by default, which leaves every child at ``[0, +inf)``.
     """
 
     name = "E-GLUE"
 
-    def __init__(self, factors, *, max_n=500, max_seam_checks=2):
+    def __init__(self, factors, *, max_n=500, max_seam_checks=2, carry_lower=False):
         super().__init__(factors, max_n=max_n, symmetric=True)
         self.max_seam_checks = max_seam_checks
+        self.carry_lower = carry_lower
+        if carry_lower:
+            # Set on the instance only, so a default source reports and
+            # checkpoints no lower-endpoint counts.
+            self.lower_counts = {"carried": 0, "fallback_rows_differ": 0,
+                                 "fallback_refused": 0}
+            self.checkpoint_attrs = _PairSource.checkpoint_attrs + ("lower_counts",)
+
+    def diagnostics(self):
+        out = dict(self.counts)
+        if self.carry_lower:
+            out["glue_lower_bounds"] = dict(self.lower_counts)
+        return out
+
+    def _carry(self, left_e, right, right_ledger, seams, child, provenance):
+        ledger, info = glue_child_ledger(left_e["state"], left_e["ledger"], right,
+                                         right_ledger, seams, child)
+        provenance.update(info)
+        fallback = info.get("lower_fallback", "")
+        if ledger is None:
+            key = ("fallback_refused" if fallback.startswith("refused")
+                   else "fallback_rows_differ")
+            self.lower_counts[key] += 1
+            return DistanceLedger.for_constructed(child)
+        self.lower_counts["carried"] += 1
+        return ledger
 
     def propose(self, budget, *, beam, rng):
         from machine.compositional_pool import propose_seam_checks, relabel_disjoint
@@ -455,14 +628,19 @@ class GlueSource(_PairSource):
                     child = left_e["state"].glue(right, seam_checks=seams)
                 except (Malformed, NoDerivation, ValueError):
                     continue
-                if _usable(child, self.max_n):
-                    out.append(_child(self.name, child, {
+                if _screen(child, self.max_n, self.counts):
+                    provenance = {
                         "constructor": "E-GLUE", "seams": len(seams),
-                        "factors": (left_e.get("label"), right_e.get("label"))}))
+                        "factors": (left_e.get("label"), right_e.get("label"))}
+                    candidate = _child(self.name, child, provenance)
+                    if self.carry_lower:
+                        candidate["ledger"] = self._carry(left_e, right, right_ledger,
+                                                          seams, child, provenance)
+                    out.append(candidate)
                 if len(out) >= budget:
                     return out
         return out
 
 
 __all__ = ["CliffordImageSource", "GlueSource", "PullbackSource", "PushoutSource",
-           "QuotientSource"]
+           "QuotientSource", "glue_child_ledger"]

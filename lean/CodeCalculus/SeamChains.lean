@@ -211,7 +211,7 @@ theorem derives_gen_of_displayed (dMeasure : Field → CodeState → Nat)
               (ih _ hs r σ S hold)
           · exact Derives.genExtendMint i delta adds _ _ ({ id := r, sector := σ, support := S }) hs ht hstep hnew
       | hadamard T =>
-          rcases eval_hadamard_cases hstep with ⟨hg, _⟩ | ⟨hsplit, _, hts0, _⟩
+          rcases eval_hadamard_cases hstep with ⟨hg, _⟩ | ⟨hsplit, _, hts0⟩
           · if hT : T.isEmpty = true then
               have hts := eval_hadamard_eq hstep hg
               have hrow' : { id := r, sector := σ, support := S } ∈ s.rows := by
@@ -499,7 +499,6 @@ theorem eval_hadamard_gate6SeamS1 :
   apply Eval.hadamard
   · exact Or.inl (List.Perm.refl _)
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
 
 theorem eval_peel_gate6SeamS2 :
     Eval (Command.peel 1 Sector.Z 0) gate6SeamS2 gate6SeamS3 := by
@@ -509,7 +508,6 @@ theorem eval_peel_gate6SeamS2 :
   · decide
   · decide
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
 
 theorem gate6PrefixStepChain : StepChain [graftableState, gate6SeamS1] :=
   StepChain.cons rfl eval_rebase_graftable (StepChain.single _)

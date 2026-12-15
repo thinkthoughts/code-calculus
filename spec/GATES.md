@@ -93,6 +93,14 @@ no deletion-distance formula is an MVP gate. What this ratification does
 **not** claim: any soundness result for the calculus as a whole; mechanization
 (rung 7) remains owed; Gate 7 is unchecked.
 
+**Mechanization note (2026-12-11).** The ratification record above is not
+edited. The §4.39 clause for `C-DELETE-CHECK` now has a Lean
+counterpart on representatives (`lean/CodeCalculus/DeleteQuotient.lean`; no
+quotient type, no class count, and not the direct-sum or addition parts), and
+the output well-formedness of every `Eval` rule that takes it as a premise is
+derived. Whether this moves the kernel to rung 7 is a separate promotion
+decision, not a gate.
+
 ### Gate 3: direct sum and sequencing
 
 Prove that direct sum and sequential composition produce valid terms and derive
@@ -108,6 +116,13 @@ the partial big-step relation (§4.11). What this ratification does **not**
 claim: unrestricted permutation of independent moves (restricted by
 `OBL-CROSS-SECTOR-PERMUTATION`); mechanization (rung 7) remains owed; Gate 7
 is unchecked.
+
+**Mechanization note (2026-12-11).** The ratification record above is not
+edited. The §4.10 four-case analysis for cross-sector pairs is now
+stated over `Eval` with its applicability premises
+(`lean/CodeCalculus/KernelPermutation.lean`), with the add/add case in the
+corrected form of `OBL-CROSS-SECTOR-PERMUTATION`. Whether this moves the kernel
+to rung 7 is a separate promotion decision, not a gate.
 
 ### Gate 4: stabilizer-addition derivation
 
@@ -160,24 +175,24 @@ remain extension decisions under this gate, except the CSS-level subset
 (`E-GLUE`, `E-PUNCTURE`, `E-PEEL`, `E-EXTEND`, `E-LOCAL-HADAMARD`,
 `P-REBASE`) admitted as conditional cells on 2026-10-23.
 
-**Extended-state layer (refused for `v0.3.0`, 2026-11-18).** Whether the ordinary-CSS state model
+**Extended-state layer (refused for `stdCSS` on 2026-11-18; line
+`stdStab-1` admitted 2026-12-11).** Whether the ordinary-CSS state model
 $C=(Q,X,Z,\mathsf{pres},\mathsf{used})$ is extended to a two-sorted model
-(CSS as a special case plus a general stabilizer state presented by a
-symplectic check matrix), with cross-layer moves between them, is also a Gate 6
-decision. Leading candidate moves are `X-SYMPLECTIC-DOUBLE` (general
-stabilizer → CSS) and `X-SYMPLECTIC-HALVE` (CSS → general stabilizer,
-requiring typed halving data: a fixed-point-free involution $\pi$ with
-$\pi(S_X)=S_Z$). Scoping: taxonomy records in `TAXONOMY.md` §4.3. Both sit at
-the admission ladder's `taxonomy-only` rung — a contract-index row, but no
-grammar production, no typed transition, and no obligation — and no obligation
-attaches until Gate 6 admits them. The maintainer has refused admission for
-`v0.3.0`: the state model stays $C=(Q,X,Z,\\mathsf{pres},\\mathsf{used})$, the
-four records stay at `taxonomy-only`, and `machine/symplectic_calculus.py`
-stays a consumer-side model that admits nothing. Reopening requires a reviewed
-design note for the two-sorted state model (including the sign decision and the
-embedding of the CSS line), a re-evidencing plan, and a per-move decision
-starting with the two symplectic moves (recorded in the decision log). Out
-of scope under the stopping point.
+(CSS as a special case plus a general stabilizer state), with cross-layer moves
+between them, was a Gate 6 decision. It was refused for `v0.3.0`, and so for
+`stdCSS-3` (Gate 7 record below). On 2026-12-11 the maintainer admitted the
+two-sorted model as the separate line `stdStab-1`
+([`VERSIONING.md`](VERSIONING.md) §4.3), with a signless stabilizer sort
+([`STATE_MODEL.md`](STATE_MODEL.md) §7) and the two cross-sort moves
+`X-SYMPLECTIC-DOUBLE` (stabilizer → CSS) and `X-SYMPLECTIC-HALVE`
+(CSS → stabilizer, with typed halving data $\pi$) at `state-sound`
+(maintainer decision of 2026-12-11, recorded in the decision log). Both moved to
+`contract-proved` by the maintainer decision of 2026-12-13
+([`CLAIMS.md`](CLAIMS.md)); no gate is ratified by that move.
+The state model of `stdCSS` is unchanged. `X-LOCAL-CLIFFORD` stays
+`taxonomy-only` under the 2026-11-18 refusal; `X-DRESSED-QUOTIENT` is tracked
+separately. No gate is ratified for `stdStab-1`: the Gate 0–7 records
+below are for `stdCSS-3` and are not read as covering the new line.
 
 **Ratified (2026-11-19).** Scope: the CSS-level transformation
 extension decisions — `E-GLUE`, `E-PUNCTURE`, `E-PEEL`, `E-EXTEND`,

@@ -1,4 +1,5 @@
 import CodeCalculus.Soundness
+import CodeCalculus.EvalWellFormedness
 
 namespace CodeCalculus
 
@@ -351,6 +352,15 @@ theorem Derives.weaken {dMeasure : Field → CodeState → Nat} {cs : List CodeS
   | instDeleteD i r s t hi hj hstep =>
       exact Derives.instDeleteD i r s t (getElem?_append_of_some hi)
         (getElem?_append_of_some hj) hstep
+  | instDeleteW i r s t hi hj hstep =>
+      exact Derives.instDeleteW i r s t (getElem?_append_of_some hi)
+        (getElem?_append_of_some hj) hstep
+  | instDeleteR i r s t hi hj hstep =>
+      exact Derives.instDeleteR i r s t (getElem?_append_of_some hi)
+        (getElem?_append_of_some hj) hstep
+  | instDeleteKappa i r s t hi hj hstep =>
+      exact Derives.instDeleteKappa i r s t (getElem?_append_of_some hi)
+        (getElem?_append_of_some hj) hstep
   | instAddDX i sector support s t hi hj hstep =>
       exact Derives.instAddDX i sector support s t (getElem?_append_of_some hi)
         (getElem?_append_of_some hj) hstep
@@ -359,6 +369,15 @@ theorem Derives.weaken {dMeasure : Field → CodeState → Nat} {cs : List CodeS
         (getElem?_append_of_some hj) hstep
   | instAddD i sector support s t hi hj hstep =>
       exact Derives.instAddD i sector support s t (getElem?_append_of_some hi)
+        (getElem?_append_of_some hj) hstep
+  | instAddW i sector support s t hi hj hstep =>
+      exact Derives.instAddW i sector support s t (getElem?_append_of_some hi)
+        (getElem?_append_of_some hj) hstep
+  | instAddR i sector support s t hi hj hstep =>
+      exact Derives.instAddR i sector support s t (getElem?_append_of_some hi)
+        (getElem?_append_of_some hj) hstep
+  | instAddKappa i sector support s t hi hj hstep =>
+      exact Derives.instAddKappa i sector support s t (getElem?_append_of_some hi)
         (getElem?_append_of_some hj) hstep
   | transit_le_le x y z _ _ ih1 ih2 => exact Derives.transit_le_le x y z ih1 ih2
   | transit_le_eq x y z _ _ ih1 ih2 => exact Derives.transit_le_eq x y z ih1 ih2
@@ -548,6 +567,24 @@ theorem Derives.shift_cond {dMeasure : Field → CodeState → Nat} (cs : List C
       rw [Nat.add_right_comm i 1 cs.length]
       exact Derives.instDeleteD (i + cs.length) r s t (getElem?_shift_of_some hi)
         (getElem?_shift_succ_of_some hj) hstep
+  | instDeleteW i r s t hi hj hstep =>
+      intro hsrc
+      simp only [Ann.shift, AExpr.shift]
+      rw [Nat.add_right_comm i 1 cs.length]
+      exact Derives.instDeleteW (i + cs.length) r s t (getElem?_shift_of_some hi)
+        (getElem?_shift_succ_of_some hj) hstep
+  | instDeleteR i r s t hi hj hstep =>
+      intro hsrc
+      simp only [Ann.shift, AExpr.shift]
+      rw [Nat.add_right_comm i 1 cs.length]
+      exact Derives.instDeleteR (i + cs.length) r s t (getElem?_shift_of_some hi)
+        (getElem?_shift_succ_of_some hj) hstep
+  | instDeleteKappa i r s t hi hj hstep =>
+      intro hsrc
+      simp only [Ann.shift, AExpr.shift]
+      rw [Nat.add_right_comm i 1 cs.length]
+      exact Derives.instDeleteKappa (i + cs.length) r s t (getElem?_shift_of_some hi)
+        (getElem?_shift_succ_of_some hj) hstep
   | instAddDX i sector support s t hi hj hstep =>
       intro hsrc
       simp only [Ann.shift, AExpr.shift]
@@ -565,6 +602,24 @@ theorem Derives.shift_cond {dMeasure : Field → CodeState → Nat} (cs : List C
       simp only [Ann.shift, AExpr.shift]
       rw [Nat.add_right_comm i 1 cs.length]
       exact Derives.instAddD (i + cs.length) sector support s t (getElem?_shift_of_some hi)
+        (getElem?_shift_succ_of_some hj) hstep
+  | instAddW i sector support s t hi hj hstep =>
+      intro hsrc
+      simp only [Ann.shift, AExpr.shift]
+      rw [Nat.add_right_comm i 1 cs.length]
+      exact Derives.instAddW (i + cs.length) sector support s t (getElem?_shift_of_some hi)
+        (getElem?_shift_succ_of_some hj) hstep
+  | instAddR i sector support s t hi hj hstep =>
+      intro hsrc
+      simp only [Ann.shift, AExpr.shift]
+      rw [Nat.add_right_comm i 1 cs.length]
+      exact Derives.instAddR (i + cs.length) sector support s t (getElem?_shift_of_some hi)
+        (getElem?_shift_succ_of_some hj) hstep
+  | instAddKappa i sector support s t hi hj hstep =>
+      intro hsrc
+      simp only [Ann.shift, AExpr.shift]
+      rw [Nat.add_right_comm i 1 cs.length]
+      exact Derives.instAddKappa (i + cs.length) sector support s t (getElem?_shift_of_some hi)
         (getElem?_shift_succ_of_some hj) hstep
   | transit_le_le x y z _ _ ih1 ih2 =>
       intro hsrc
@@ -1031,9 +1086,15 @@ theorem eqInvariant_of_derives {dMeasure : Field → CodeState → Nat} {cs : Li
   | instDeleteDX _ _ _ _ _ _ _ => trivial
   | instDeleteDZ _ _ _ _ _ _ _ => trivial
   | instDeleteD _ _ _ _ _ _ _ => trivial
+  | instDeleteW _ _ _ _ _ _ _ => trivial
+  | instDeleteR _ _ _ _ _ _ _ => trivial
+  | instDeleteKappa _ _ _ _ _ _ _ => trivial
   | instAddDX _ _ _ _ _ _ _ _ => trivial
   | instAddDZ _ _ _ _ _ _ _ _ => trivial
   | instAddD _ _ _ _ _ _ _ _ => trivial
+  | instAddW _ _ _ _ _ _ _ _ => trivial
+  | instAddR _ _ _ _ _ _ _ _ => trivial
+  | instAddKappa _ _ _ _ _ _ _ _ => trivial
   | transit_le_le _ _ _ _ _ _ _ => trivial
   | transit_le_eq _ _ _ _ _ _ _ => trivial
   | transit_eq_le _ _ _ _ _ _ _ => trivial
@@ -1235,6 +1296,13 @@ theorem measureUp_monotone : MeasureMonotone measureUp where
     rw [eval_add_eq hstep]
     simp only [measureUp, addState, List.length_append, List.length_singleton]
     exact ⟨by omega, by omega⟩
+  delete_r := fun r s t hstep => by
+    rw [eval_delete_eq hstep]
+    exact Nat.add_le_add_right (List.length_filter_le _ _) _
+  add_r := fun sector support s t hstep => by
+    rw [eval_add_eq hstep]
+    simp only [measureUp, addState, List.length_append, List.length_singleton]
+    omega
 
 /-- `measureDown` satisfies the hypothesis as well. -/
 theorem measureDown_monotone : MeasureMonotone measureDown where
@@ -1246,6 +1314,13 @@ theorem measureDown_monotone : MeasureMonotone measureDown where
     rw [eval_add_eq hstep]
     simp only [measureDown, addState, List.length_append, List.length_singleton]
     exact ⟨by omega, by omega⟩
+  delete_r := fun r s t hstep => by
+    rw [eval_delete_eq hstep]
+    exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (List.length_filter_le _ _)) _
+  add_r := fun sector support s t hstep => by
+    rw [eval_add_eq hstep]
+    simp only [measureDown, addState, List.length_append, List.length_singleton]
+    omega
 
 /-- The composite bound `d_X(2) ≤ d_X(0)` has no derivation over the mixed
     chain under `measureUp`, although both one-sided bounds do. -/
@@ -1698,7 +1773,6 @@ theorem eval_extend_graftable :
     exact ⟨by decide, by decide, by decide, fun q hq => by
       rw [List.mem_singleton.mp hq]; decide⟩
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
   · decide
 
 def extendChainExample : List CodeState :=
@@ -1730,7 +1804,6 @@ theorem eval_peel_graftable :
   · decide
   · decide
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
 
 def peelChainExample : List CodeState :=
   [graftableState, peelState graftableState 1 1]
@@ -1773,7 +1846,6 @@ theorem eval_puncture_graftable :
   apply Eval.puncture
   · decide
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
 
 def punctureChainExample : List CodeState :=
   [graftableState, punctureState graftableState 1]
@@ -1815,7 +1887,6 @@ theorem eval_hadamard_graftable :
   apply Eval.hadamard
   · exact Or.inl (List.Perm.refl _)
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
 
 /-- `E-LOCAL-HADAMARD` on `graftableState` with `T = []` is the identity. -/
 theorem eval_hadamard_empty_graftable :
@@ -1823,7 +1894,6 @@ theorem eval_hadamard_empty_graftable :
   apply Eval.hadamard
   · exact Or.inr rfl
   · rfl
-  · exact encodingWellFormed_graftableState
 
 /-- Under `E-LOCAL-HADAMARD` (`T = Q`), row `1` keeps its id and support and
     swaps sector from `X` to `Z`. -/
@@ -1853,7 +1923,6 @@ theorem eval_rebase_graftable :
   · decide
   · exact ⟨by decide, by decide, by decide⟩
   · rfl
-  · exact (wellFormedBool_iff _).mp (by decide)
   · decide
 
 def rebaseChainExample : List CodeState :=

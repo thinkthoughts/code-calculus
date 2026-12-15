@@ -122,10 +122,16 @@ class HolePriceTests(unittest.TestCase):
             {"op": PUNCTURE, "qubit": qubit}, child, hypothesis=hypothesis,
             parent_state=state), child
 
-    def test_unpriced_reset_is_unchanged(self):
-        out, _ = self.propagate(self.decrease_example(), 2)
-        self.assertEqual(out.sector["X"], Interval(0, None))
-        self.assertEqual(out.full, Interval(0, None))
+    def test_unpriced_lower_reset_and_upper_carry(self):
+        # d_X = 3 >= 2, so the X upper endpoint carries (T2, Lemma 11 of
+        # OPERATIONAL_SEMANTICS.md §4.63); the exact child value is 2. d_Z =
+        # 1, so the Z upper endpoint keeps the reset, and the full upper
+        # endpoint is the X one.
+        out, child = self.propagate(self.decrease_example(), 2)
+        self.assertEqual(out.sector["X"], Interval(0, 3))
+        self.assertEqual(out.sector["Z"], Interval(0, None))
+        self.assertEqual(out.full, Interval(0, 3))
+        self.assertEqual(exact_distances(child)["X"], 2)
 
     def test_the_decrease_example_priced(self):
         state = self.decrease_example()
@@ -181,13 +187,22 @@ class HolePriceTests(unittest.TestCase):
             interval = out.sector[side]
             lower = min((v for v in (parent_lower, w_hole) if v is not None),
                         default=None)
-            self.assertEqual(interval, Interval(lower, w_hole))
+            # One minimum supplied: with a parent sector distance of at least
+            # 2 the upper endpoint is also capped at the parent's (T2,
+            # Lemma 11 of OPERATIONAL_SEMANTICS.md §4.63).
+            cap = (parent_lower if parent_lower is not None
+                   and parent_lower >= 2 else None)
+
+            def capped(value):
+                options = [v for v in (value, cap) if v is not None]
+                return min(options) if options else None
+            self.assertEqual(interval, Interval(lower, capped(w_hole)))
             self.assertTrue(contains(interval, ex[side]))
             seen["hole"] += 1
             out, _ = self.propagate(state, qubit, {
                 "w_avoid_" + side: encode(w_avoid), "evidence": "enumeration"})
             interval = out.sector[side]
-            self.assertEqual(interval, Interval(0, w_avoid))
+            self.assertEqual(interval, Interval(0, capped(w_avoid)))
             self.assertTrue(contains(interval, ex[side]))
             seen["avoid"] += 1
         self.assertGreater(seen["hole"], 100)

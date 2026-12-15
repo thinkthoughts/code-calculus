@@ -1236,37 +1236,4 @@ theorem wf_relabelState {s : CodeState} {σ : List (Nat × Nat)} (hwf : Encoding
     rw [rowVector_relabel hok (hsub a ha)] at hspan'
     exact (inSpanRows_relabel hok (fun r hr => hsub r (List.mem_filter.mp hr).1) _).mp hspan'
 
-/-- Well-formedness is preserved by every evaluation of every command: skip
-    trivially, deletion, addition, and the graft by their lemmas, sequencing by
-    composition, and the Gate 6 cells by the premise their transitions carry.
-    This is `wf_of_eval` without the `GraftFree` restriction. -/
-theorem wf_of_eval_all {m : Command} {s t : CodeState} (h : Eval m s t)
-    (hwf : EncodingWellFormed s) : EncodingWellFormed t := by
-  induction h with
-  | skip _ => exact hwf
-  | seq _ _ ih1 ih2 => exact ih2 (ih1 hwf)
-  | delete _ _ heq =>
-    rw [heq]
-    exact wf_deleteState _ _ hwf
-  | add hsub hnodup hsorted hcomm hspan heq =>
-    rw [heq]
-    exact wf_addState _ _ _ hwf hsub hnodup hsorted hcomm hspan
-  | graft hq _ htouch hlen hnodup hids _ hk hst =>
-    rw [hst]
-    exact wf_graftState _ _ _ _ hwf hq htouch hlen hnodup hids hk
-  | rebase _ _ _ hwf' => exact hwf'
-  | hadamard _ _ hwf' => exact hwf'
-  | hadamardSplit _ _ _ hwf' _ _ => exact hwf'
-  | peel _ _ _ _ _ hwf' => exact hwf'
-  | puncture _ _ hwf' => exact hwf'
-  | extend _ _ hwf' => exact hwf'
-  | cnotSwap _ _ hwf' => exact hwf'
-  | split _ _ _ _ _ heq =>
-    rw [heq]
-    exact wf_deleteAll _ _ hwf
-  | relabel hok heq =>
-    rw [heq]
-    exact wf_relabelState hwf hok
-  | decouple _ _ _ _ _ ih => exact ih hwf
-
 end CodeCalculus

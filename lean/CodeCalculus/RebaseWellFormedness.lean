@@ -298,14 +298,15 @@ theorem wf_rebaseState (s : CodeState) (sector : Sector) (M : List (List Nat))
       rw [sectorRank_congr_rows s.Q (oppositeSector sector) hrows_eq, hrows_eq]
       exact sectorRank_eq_length_of_I2 s hQ hids hI2 _
 
-/-- The output well-formedness premise of `Eval.rebase` is discharged by the
-    other premises: a well-formed parent with a nonempty display and an
-    invertible matrix evaluates. -/
+/-- A parent with a nonempty display and an invertible matrix evaluates.
+    `Eval.rebase` has no output well-formedness premise (2026-12-11); the
+    child's well-formedness is `wf_rebaseState`. The parent hypothesis is
+    kept so the statement is unchanged for its callers. -/
 theorem eval_rebase_of_wf (s : CodeState) (sector : Sector) (M : List (List Nat))
-    (hwf : EncodingWellFormed s) (hne : sectorRows s sector ≠ [])
+    (_hwf : EncodingWellFormed s) (hne : sectorRows s sector ≠ [])
     (hok : rebaseMatrix_ok M (sectorRows s sector).length)
     (hcap : MintsWithinCapacity s.used M.length) :
     Eval (Command.rebase sector M) s (rebaseState s sector M) :=
-  Eval.rebase hne hok rfl (wf_rebaseState s sector M hwf hok) hcap
+  Eval.rebase hne hok rfl hcap
 
 end CodeCalculus

@@ -86,29 +86,29 @@
     {
       "after": {
         "d": {
-          "lower": 0,
+          "lower": 2,
           "upper": 2
         },
         "d_X": {
-          "lower": 0,
+          "lower": 2,
           "upper": 3
         },
         "d_Z": {
-          "lower": 0,
+          "lower": 2,
           "upper": 2
         }
       },
       "before": {
         "d": {
-          "lower": 0,
+          "lower": 2,
           "upper": 2
         },
         "d_X": {
-          "lower": 0,
+          "lower": 2,
           "upper": 3
         },
         "d_Z": {
-          "lower": 0,
+          "lower": 2,
           "upper": 2
         }
       },

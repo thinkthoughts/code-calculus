@@ -23,9 +23,12 @@ Representation (the decisions this module makes):
   of `S(C)` on a CSS display (Lemma 1 of §4.37).
 
 Boundary. The predicates of §2h are statements about operators on a Hilbert
-space, and this development has no such space. What is proved here is about
-the tests. The equivalences between each predicate and its test (Lemmas 7 to
-11) and Lemma 1 remain hand derivations.
+space, and this module has no such space. What is proved here is about the
+tests. Lemma 1 at the state, and the reading of each test as its condition
+over the generated group, are in `GateFrameGroup.lean`. The link from each
+predicate to that condition (Lemmas 2, 5, and 6) is in `PauliModel.lean` and
+`PauliModelConverse.lean`, in a finite operator model (§4.93), in both
+directions.
 -/
 
 namespace CodeCalculus.GateRows

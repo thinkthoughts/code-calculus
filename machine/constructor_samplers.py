@@ -15,6 +15,7 @@ sampler never supplies a distance. Search control only.
 import math
 import random
 
+from machine.connectivity import board_connected
 from machine.constructors import construct
 from machine.intervals import DistanceLedger
 from machine.state import Malformed, NoDerivation
@@ -555,11 +556,23 @@ class ConstructorSource:
     ``1 / (1 + entries at that length)``, so lengths where the board is
     sparse come up more often.  Each draw is built with `construct`; draws
     that fail its premises, repeat an earlier spec, fall outside
-    ``[min(sizes) / 2, 2 max(sizes)]`` or have ``k = 0`` are skipped.
+    ``[min(sizes) / 2, 2 max(sizes)]``, have ``k = 0`` or fail the board's
+    connectivity rule (`connectivity.board_connected`, the rule
+    `FrontierSearch.evaluate` applies) are skipped, so they take none of the
+    round's budget; `diagnostics` counts each reason.
+
+    With ``read_cells`` a draw is first given the sourced analytic bounds
+    the repository can compute for its constructor
+    (`constructor_bounds.enrich_constructor_spec`; today the `L-HGP` cell,
+    from the classical factors' distances by exact enumeration, up to 20
+    columns), and the candidate keeps the ledger `construct` returns. Its
+    lower endpoint is then the cell's, conditional on the cell's source, and
+    the ledger's ``conditions`` say so. Off by default: every candidate then
+    starts at ``[0, +inf)``.
     """
 
     def __init__(self, constructor, sizes, board_entries, *, sample=None, name=None,
-                 max_tries=20):
+                 max_tries=20, read_cells=False):
         if sample is None and constructor not in SAMPLERS:
             raise Malformed("no sampler for %s" % constructor)
         sizes = sorted({int(n) for n in sizes if int(n) >= 4})
@@ -570,6 +583,7 @@ class ConstructorSource:
         self.name = name or constructor
         self.sizes = sizes
         self.max_tries = max_tries
+        self.read_cells = read_cells
         counts = {n: 0 for n in sizes}
         for bn, *_ in board_entries:
             if bn in counts:
@@ -577,8 +591,27 @@ class ConstructorSource:
         self.weights = [1.0 / (1 + counts[n]) for n in sizes]
         self.seen = set()
         self.bounds = (min(sizes) // 2, 2 * max(sizes))
+        self.counts = {"no_sample": 0, "repeated": 0, "refused": 0, "out_of_range": 0,
+                       "k_zero": 0, "disconnected": 0, "proposed": 0}
+
+    checkpoint_attrs = ("seen", "counts")   # `machine.search_checkpoint`
+
+    def diagnostics(self):
+        """Counts of the draws, by why each was or was not proposed."""
+        return dict(self.counts)
+
+    def _with_cell(self, spec):
+        """``spec`` with the constructor's computable cell, when asked for."""
+        if not self.read_cells:
+            return spec
+        from machine.constructor_bounds import enrich_constructor_spec
+        try:
+            return enrich_constructor_spec(spec, lift_witnesses=True)
+        except (Malformed, NoDerivation, ValueError, KeyError, TypeError):
+            return spec
 
     def propose(self, budget, *, beam, rng):
+        counts = self.counts
         out = []
         tries = 0
         while len(out) < budget and tries < budget * self.max_tries:
@@ -586,21 +619,33 @@ class ConstructorSource:
             target = rng.choices(self.sizes, weights=self.weights)[0]
             spec = self.sample(rng, target)
             if spec is None:
+                counts["no_sample"] += 1
                 continue
             key = repr(sorted(spec.items()))
             if key in self.seen:
+                counts["repeated"] += 1
                 continue
             self.seen.add(key)
             try:
-                result = construct(spec)
+                result = construct(self._with_cell(spec))
             except (Malformed, NoDerivation, ValueError, IndexError, KeyError,
                     TypeError, ZeroDivisionError):
+                counts["refused"] += 1
                 continue
             state = result["state"]
-            if not (self.bounds[0] <= state.n() <= self.bounds[1]) or state.k() < 1:
+            if not (self.bounds[0] <= state.n() <= self.bounds[1]):
+                counts["out_of_range"] += 1
                 continue
+            if state.k() < 1:
+                counts["k_zero"] += 1
+                continue
+            if not board_connected(state):
+                counts["disconnected"] += 1
+                continue
+            counts["proposed"] += 1
+            ledger = result.get("ledger") if self.read_cells else None
             out.append({"source": self.name, "state": state,
-                        "ledger": DistanceLedger.for_constructed(state),
+                        "ledger": ledger or DistanceLedger.for_constructed(state),
                         "n": state.n(), "k": state.k(),
                         "symmetry": result.get("symmetry"),
                         "provenance": {"constructor": self.constructor, "spec": spec}})

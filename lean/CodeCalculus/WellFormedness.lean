@@ -14,15 +14,14 @@ instantiation rows against.
 1. Well-formedness preservation (`OBL-WELL-FORMEDNESS-PRESERVATION`,
    `spec/OPERATIONAL_SEMANTICS.md` §4.7): `EncodingWellFormed` is preserved by
    `deleteState` (for any identifier) and by `addState` under the
-   `C-ADD-CHECK` premises (`wf_deleteState`, `wf_addState`). `wf_of_eval`
-   lifts these to every evaluation of a graft-free command: skip and
-   sequencing structurally, deletion and addition through the lemmas, the
-   Gate 6 cells and `Command.cnotSwap` through the well-formedness premise
-   their transitions carry.
-   The graft is excluded from this lift: its well-formedness preservation is
-   the content of §4.12 and is mechanized in `GraftWellFormedness.lean`
-   (`wf_graft_of_eval`), where `wf_of_eval_all` lifts preservation to every
-   command. The `C-DIRECT-SUM` instance is a state expression, not a command
+   `C-ADD-CHECK` premises (`wf_deleteState`, `wf_addState`;
+   `wf_of_eval_delete`, `wf_of_eval_addStab` on evaluations). No `Eval` rule
+   carries an output well-formedness premise (decided 2026-12-11): the lift
+   to every command, `wf_of_eval_all` (`EvalWellFormedness.lean`), uses the
+   per-rule derivations, which sit later in the import order. The graft's
+   preservation is the content of §4.12 (`GraftWellFormedness.lean`,
+   `wf_graft_of_eval`). The `E-GLUE` output is derived here from the seam
+   conditions (`wf_glueState_of_seamsAdmissible`). The `C-DIRECT-SUM` instance is a state expression, not a command
    step, and is the subject of a later slice.
 
 2. Rank decrease: deleting an independent generator lowers its sector's rank
@@ -1040,42 +1039,91 @@ theorem wf_addState (s : CodeState) (sector : Sector) (support : List Nat)
       rw [hpeers]
       exact hspan
 
-/-- Commands whose well-formedness preservation is proved in this module:
-    everything but the graft and the relabeling, whose preservation is
-    `wf_graft_of_eval` and `wf_relabelState` in `GraftWellFormedness.lean`;
-    `wf_of_eval_all` there covers every command. -/
+/-- Commands other than the graft and the relabeling. `wf_of_eval`
+    (`EvalWellFormedness.lean`) carries well-formedness along every
+    evaluation of such a command; `wf_of_eval_all` there covers every
+    command. -/
 def GraftFree : Command → Prop
   | .graft _ _ _ => False
   | .relabel _ => False
   | .seq m1 m2 => GraftFree m1 ∧ GraftFree m2
   | _ => True
 
-/-- Well-formedness is preserved by every evaluation of a graft-free command:
-    skip trivially, deletion and addition by the lemmas above, sequencing by
-    composition, and the Gate 6 cells by the premise their transitions carry. -/
-theorem wf_of_eval {m : Command} {s t : CodeState} (hm : GraftFree m) (h : Eval m s t)
+/-- Well-formedness preservation along every evaluation, as a proposition.
+    It is a theorem (`evalPreservesWF`, `EvalWellFormedness.lean`), proved
+    from the per-rule derivations; modules that sit below those derivations
+    in the import order take it as a hypothesis. -/
+def EvalPreservesWF : Prop :=
+  ∀ (m : Command) (s t : CodeState), Eval m s t → EncodingWellFormed s → EncodingWellFormed t
+
+/-- A deletion evaluation preserves well-formedness (`wf_deleteState`). -/
+theorem wf_of_eval_delete {r : Nat} {s t : CodeState} (h : Eval (Command.delete r) s t)
     (hwf : EncodingWellFormed s) : EncodingWellFormed t := by
-  induction h with
-  | skip _ => exact hwf
-  | seq h1 h2 ih1 ih2 => exact ih2 hm.2 (ih1 hm.1 hwf)
+  cases h with
   | delete _ _ heq =>
     rw [heq]
     exact wf_deleteState _ _ hwf
+
+/-- An addition evaluation preserves well-formedness (`wf_addState`). -/
+theorem wf_of_eval_addStab {σ : Sector} {S : List Nat} {s t : CodeState}
+    (h : Eval (Command.addStab σ S) s t)
+    (hwf : EncodingWellFormed s) : EncodingWellFormed t := by
+  cases h with
   | add hsub hnodup hsorted hcomm hspan heq =>
     rw [heq]
     exact wf_addState _ _ _ hwf hsub hnodup hsorted hcomm hspan
-  | graft => exact absurd hm id
-  | rebase _ _ _ hwf' => exact hwf'
-  | hadamard _ _ hwf' => exact hwf'
-  | hadamardSplit _ _ _ hwf' _ _ => exact hwf'
-  | peel _ _ _ _ _ hwf' => exact hwf'
-  | puncture _ _ hwf' => exact hwf'
-  | extend _ _ hwf' => exact hwf'
-  | cnotSwap _ _ hwf' => exact hwf'
-  | split _ _ _ _ _ heq =>
-    rw [heq]
-    exact wf_deleteAll _ _ hwf
-  | relabel => exact absurd hm id
-  | decouple _ _ _ _ _ ih => exact ih ⟨trivial, trivial⟩ hwf
+
+/-! ### `E-GLUE` output well-formedness from the seam conditions (§4.76)
+
+`EvalExpr.glue` takes the order-wise seam conditions `SeamsAdmissible`
+(`Eval.lean`) as its premise; the glued state's well-formedness is derived
+here from the factors' well-formedness and those conditions. -/
+
+/-- Iterative addition of seam checks to a state, matching `glueCommand`. -/
+def addSeamStates (s : CodeState) : List (Sector × List Nat) → CodeState
+  | [] => s
+  | (σ, sup) :: rest => addSeamStates (addState s σ sup) rest
+
+theorem addSeamStates_eq : ∀ (seams : List (Sector × List Nat)) (s : CodeState),
+    addSeamStates s seams =
+      { Q := s.Q
+      , rows := s.rows ++ (seams.zip (mintFresh s.used seams.length)).map
+          (fun (si, id) => ({ id := id, sector := si.1, support := si.2 } : Row))
+      , used := s.used ++ mintFresh s.used seams.length }
+  | [], s => by
+      simp [addSeamStates, mintFresh]
+  | (σ, sup) :: rest, s => by
+      simp only [addSeamStates]
+      rw [addSeamStates_eq rest (addState s σ sup)]
+      simp only [addState, List.length_cons, mintFresh, List.zip_cons_cons, List.map_cons,
+        List.append_assoc, List.singleton_append]
+
+/-- Running `addSeamStates` from `directSumState a b` produces `glueState a b seams`. -/
+theorem addSeamStates_directSum (a b : CodeState) (seams : List (Sector × List Nat)) :
+    addSeamStates (directSumState a b) seams = glueState a b seams := by
+  rw [addSeamStates_eq]
+  rfl
+
+/-- Adding admissible seams one at a time keeps a well-formed state well
+    formed. -/
+theorem wf_addSeamStates :
+    ∀ (seams : List (Sector × List Nat)) (s : CodeState),
+      EncodingWellFormed s → SeamsAdmissible s seams →
+      EncodingWellFormed (addSeamStates s seams)
+  | [], _, hwf, _ => hwf
+  | (σ, sup) :: rest, s, hwf, ⟨⟨hsub, hnd, hsort, hcomm, hspan⟩, hrest⟩ =>
+      wf_addSeamStates rest (addState s σ sup)
+        (wf_addState s σ sup hwf hsub hnd hsort hcomm hspan) hrest
+
+/-- Output well-formedness of `E-GLUE`, derived from well-formed disjoint
+    factors and the §4.31 seam conditions. -/
+theorem wf_glueState_of_seamsAdmissible {a b : CodeState}
+    {seams : List (Sector × List Nat)}
+    (hwfA : EncodingWellFormed a) (hwfB : EncodingWellFormed b)
+    (hQ : DisjointList a.Q b.Q) (hU : DisjointList a.used b.used)
+    (hseams : SeamsAdmissible (directSumState a b) seams) :
+    EncodingWellFormed (glueState a b seams) := by
+  rw [← addSeamStates_directSum]
+  exact wf_addSeamStates seams _ (directSum_wellFormed a b hwfA hwfB hQ hU) hseams
 
 end CodeCalculus

@@ -17,6 +17,11 @@ from machine.move_families import (
 )
 from machine.planner import candidate_moves, plan
 from machine.priced_calculus import Malformed
+from machine.symplectic_calculus import (
+    SymplecticRow,
+    SymplecticState,
+    apply_symplectic_operation,
+)
 from machine.test_planner_reach import ledger, toric
 
 
@@ -84,6 +89,61 @@ class DispatchTests(unittest.TestCase):
         legacy = plan(state, ledger(0, 3), 2, add_check=True,
                       structural=False, reduce_by_domination=False)
         self.assertIn("E-PEEL", {r["operation"]["op"] for r in legacy})
+
+
+class StabilizerSortDispatchTests(unittest.TestCase):
+    """The delete/add families dispatch on the state's sort.
+
+    On a stabilizer-sort state the taxonomy families `C-DELETE-CHECK` /
+    `C-ADD-CHECK` yield the machine-side `SYM-*` operations; on a CSS state
+    they keep yielding the CSS operations (covered by DispatchTests). Full
+    `plan` integration for stabilizer parents is later stabilizer-sort work.
+    """
+
+    def _five_qubit(self):
+        return SymplecticState(
+            (0, 1, 2, 3, 4),
+            (SymplecticRow("a1", (0, 3), (1, 2)),
+             SymplecticRow("a2", (1, 4), (2, 3)),
+             SymplecticRow("a3", (0, 2), (3, 4)),
+             SymplecticRow("a4", (1, 3), (0, 4))))
+
+    def test_delete_family_yields_applicable_sym_deletes(self):
+        state = self._five_qubit()
+        ops = _ops(state, families=["C-DELETE-CHECK"])
+        self.assertEqual([op["op"] for op in ops],
+                         ["SYM-DELETE-CHECK"] * len(state.rows))
+        for op in ops:
+            child = apply_symplectic_operation(state, op)
+            child.validate()
+            self.assertEqual(child.k(), state.k() + 1)
+
+    def test_delete_family_structural_screen(self):
+        # The sole row touches both qubits once each: deleting it frees
+        # bare qubits, so the structural screen skips it.
+        state = SymplecticState((0, 1), (SymplecticRow("a1", (0,), (1,)),),
+                                frozenset(("a1",)))
+        self.assertEqual(_ops(state, families=["C-DELETE-CHECK"]), [])
+        self.assertEqual(
+            len(_ops(state, families=["C-DELETE-CHECK"], structural=False)), 1)
+
+    def test_add_family_yields_applicable_sym_adds_within_budget(self):
+        state = SymplecticState((0, 1, 2), (), frozenset())
+        ops = _ops(state, families={"C-ADD-CHECK": {"budget": 3,
+                                                     "max_weight": 2}})
+        self.assertEqual(len(ops), 3)
+        self.assertEqual({op["op"] for op in ops}, {"SYM-ADD-CHECK"})
+        for op in ops:
+            self.assertIn("x", op)
+            self.assertIn("z", op)
+            child = apply_symplectic_operation(state, op)
+            child.validate()
+            self.assertEqual(child.k(), state.k() - 1)
+
+    def test_add_family_on_css_state_still_yields_css_ops(self):
+        ops = _ops(toric(2), families={"C-ADD-CHECK": {"budget": 2}})
+        self.assertTrue(ops)
+        self.assertEqual({op["op"] for op in ops}, {"C-ADD-CHECK"})
 
 
 if __name__ == "__main__":

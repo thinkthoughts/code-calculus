@@ -84,6 +84,32 @@ def board_entries(board):
             if axes is not None]
 
 
+def stabilizer_entry_axes(entry):
+    """The (n, k, d, w) of a stabilizer entry (``checks.S``), or ``None``.
+
+    ``w`` is the Pauli weight of the heaviest generator, ``|X | Z|`` (a Y
+    counted once), as the board measures a stabilizer entry."""
+    if not isinstance(entry, dict) or entry.get("code_type") != "stabilizer":
+        return None
+    n, k = entry.get("n"), entry.get("k")
+    d = entry["distance"].get("d") if isinstance(entry.get("distance"), dict) else None
+    if n is None or k is None or d is None:
+        return None
+    generators = (entry.get("checks") or {}).get("S") or []
+    weights = [len(set(g.get("X", [])) | set(g.get("Z", []))) for g in generators
+               if isinstance(g, dict)]
+    return (int(n), int(k), int(d), max(weights) if weights else 10 ** 9)
+
+
+def stabilizer_board_entries(board):
+    """The stabilizer leaderboard of a snapshot: ``(n, k, d, w)`` of each
+    stabilizer entry. CSS entries are left out, as
+    `board_entries` leaves out stabilizer ones."""
+    return [axes for axes in (stabilizer_entry_axes(entry)
+                              for _, entry in board_items(board))
+            if axes is not None]
+
+
 def point_dominated(point, board_entries):
     """Whether a board entry strictly dominates ``(n, k, d, w)``.
 

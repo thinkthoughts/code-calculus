@@ -29,7 +29,7 @@ Run from the repository root:
 
 ```sh
 sh scripts/lint_docs.sh
-PYTHONPYCACHEPREFIX=/private/tmp/code-calculus-pycache python3 -m unittest discover -s machine
+PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/code-calculus-pycache" python3 -m unittest discover -s machine
 python3 machine/fixture_conformance.py
 cd lean && lake build
 ```

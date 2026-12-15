@@ -104,13 +104,13 @@ theorem cnotExampleState_wf : EncodingWellFormed cnotExampleState :=
 theorem eval_cnotSwap_example :
     Eval (Command.cnotSwap cnotMat2) cnotExampleState
       (cnotSwapState cnotExampleState cnotMat2) :=
-  Eval.cnotSwap (by unfold cnotMatrix_ok; decide) rfl ((wellFormedBool_iff _).mp (by decide))
+  Eval.cnotSwap (by unfold cnotMatrix_ok; decide) rfl
 
 /-- Positive instance: `cnotSwap(swapMat2)` exchanges qubits 0 and 1. -/
 theorem eval_cnotSwap_swap_example :
     Eval (Command.cnotSwap swapMat2) cnotExampleState
       (cnotSwapState cnotExampleState swapMat2) :=
-  Eval.cnotSwap (by unfold cnotMatrix_ok; decide) rfl ((wellFormedBool_iff _).mp (by decide))
+  Eval.cnotSwap (by unfold cnotMatrix_ok; decide) rfl
 
 /-- Inapplicability: a singular square matrix of matching size has no derivation. -/
 theorem not_eval_cnotSwap_singular :
@@ -118,7 +118,7 @@ theorem not_eval_cnotSwap_singular :
       (cnotSwapState cnotExampleState singularMat2) := by
   intro h
   cases h with
-  | cnotSwap hok _ _ =>
+  | cnotSwap hok _ =>
       exact absurd hok (by unfold cnotMatrix_ok; decide)
 
 /-- Inapplicability / malformation: a non-square matrix has no derivation. -/
@@ -127,7 +127,7 @@ theorem not_eval_cnotSwap_wrong_shape :
       (cnotSwapState cnotExampleState wrongShapeMat) := by
   intro h
   cases h with
-  | cnotSwap hok _ _ =>
+  | cnotSwap hok _ =>
       exact absurd hok (by unfold cnotMatrix_ok; decide)
 
 /-- Inapplicability / malformation: a square matrix of size ≠ |Q| has no derivation. -/
@@ -136,7 +136,7 @@ theorem not_eval_cnotSwap_wrong_size :
       (cnotSwapState cnotExampleState [[true]]) := by
   intro h
   cases h with
-  | cnotSwap hok _ _ =>
+  | cnotSwap hok _ =>
       exact absurd hok (by unfold cnotMatrix_ok; decide)
 
 /-- Worked closed-term soundness derivation for `C-COLUMN-CNOT` via

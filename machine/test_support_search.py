@@ -32,6 +32,7 @@ from machine.priced_calculus import (
     in_span,
     validate_witness,
 )
+from machine.witness_search import information_set_witness
 
 
 def four_qubit_state():
@@ -186,6 +187,18 @@ class TightenLedgerTests(unittest.TestCase):
             self.assertEqual([w["source"] for w in tightened.witnesses[side]],
                              ["supplied post-step logical witness"])
         self.assertEqual(record["evaluated"], 6)
+
+    def test_backend_is_named_in_the_search_record(self):
+        def backend(state, side, *, trials, seed, stop_at):
+            return information_set_witness(state, side, trials=trials, seed=seed,
+                                           stop_at=stop_at)
+
+        backend.name = "fake-accel"
+        tightened, record = tighten_ledger_with_search(
+            four_qubit_state(), ledger(4), budget=1, max_weight=1,
+            information_set_trials=16, information_set_backend=backend)
+        self.assertEqual(record["information_set"]["backend"], "fake-accel")
+        self.assertEqual(tightened.full, Interval(0, 2))
 
     def test_no_witness_leaves_the_ledger_unchanged(self):
         state = four_qubit_state()

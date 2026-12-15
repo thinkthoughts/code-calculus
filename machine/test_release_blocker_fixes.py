@@ -46,9 +46,12 @@ class ConsumerSoundnessRegressionTests(unittest.TestCase):
         parent = SymplecticState((0,), (SymplecticRow("a1", (), (0,)),), frozenset({"a1"}))
         child = parent.delete_check("a1")
         ledger = SymplecticLedger(Interval(None, None))
-        child_ledger = ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": "a1"}, child)
-        self.assertEqual(child_ledger.full, Interval(0, None))
-        self.assertEqual(child_ledger.decide(100), "re-measure")
+        child_ledger = ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": "a1"}, child,
+                                        parent_state=parent)
+        # The deleted row Z(0) is a child logical, so the cap min(U, |g|) = 1
+        # applies (JUDGMENT_LAYER.md 2o).
+        self.assertEqual(child_ledger.full, Interval(0, 1))
+        self.assertEqual(child_ledger.decide(100), "prune")
         with self.assertRaises(Malformed):
             child_ledger.decide(0)
         with self.assertRaises(Malformed):
@@ -179,8 +182,11 @@ class ConsumerSoundnessRegressionTests(unittest.TestCase):
         ledger = DistanceLedger(Interval(1, 2), {"X": Interval(1, 2), "Z": Interval(1, 2)})
         out = ledger.propagate(op, child, parent_state=parent, hypothesis={
             "sector_gauging": {"w_X": 2, "evidence": "test"}})
-        self.assertEqual(out.sector["X"].lower, 2)
+        # The supplied sector is pinned to [w_X, w_X] (T4, admitted
+        # 2026-12-11), and the full upper endpoint is at most w_X.
+        self.assertEqual(out.sector["X"], Interval(2, 2))
         self.assertEqual(out.sector["Z"].lower, 1)
+        self.assertEqual(out.full.upper, 2)
         # Gauging the last logical: k' = 0, so every endpoint is +inf.
         small = CodeState((0, 1), (Row("a1", "X", (0, 1)),), frozenset({"a1"}))
         k0 = small.add_check("Z", (0, 1))
@@ -188,7 +194,7 @@ class ConsumerSoundnessRegressionTests(unittest.TestCase):
         out = DistanceLedger(Interval(1, 2), {"X": Interval(2, 2), "Z": Interval(1, 1)}).propagate(
             {"op": "C-ADD-CHECK", "sector": "Z", "support": [0, 1]}, k0,
             parent_state=small,
-            hypothesis={"sector_gauging": {"w_X": 1, "w_Z": 1, "evidence": "test"}})
+            hypothesis={"sector_gauging": {"w_X": 2, "w_Z": 1, "evidence": "test"}})
         self.assertEqual(out.full, Interval(None, None))
         self.assertEqual(out.sector["X"], Interval(None, None))
         self.assertEqual(out.sector["Z"], Interval(None, None))

@@ -51,6 +51,7 @@ class UCBDecisionModel(DecisionModel):
             return (op_name, cand["verdict"])
         self.arm_fn = arm_fn or _default_arm
         self.total_pulls = 0
+        self.observations = 0
         self.arm_pulls: Dict[Tuple[Any, ...], int] = defaultdict(int)
         self.arm_rewards: Dict[Tuple[Any, ...], float] = defaultdict(float)
 
@@ -72,7 +73,12 @@ class UCBDecisionModel(DecisionModel):
         *,
         reward_fn: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], float]] = None,
     ) -> None:
-        """Update arm statistics from an ``attach_outcome`` decision log record."""
+        """Update arm statistics from an ``attach_outcome`` decision log record.
+
+        ``observations`` counts the calls (one per observed decision record);
+        ``total_pulls`` counts the candidate entries observed.
+        """
+        self.observations += 1
         outcome = log_record.get("outcome") or {}
         by_id = {cand["id"]: cand for cand in export["candidates"]}
         parent = export["parent"]
@@ -134,10 +140,18 @@ def run_benchmark(
     rounds: int = 3,
     budget: int = 3,
     parents: Optional[Sequence[Tuple[str, CodeState, int]]] = None,
+    ucb_model: Optional[UCBDecisionModel] = None,
 ) -> Dict[str, Any]:
-    """Compare ``UCBDecisionModel`` vs ``FixedAllocationBaseline`` via ``DecisionRouter``."""
+    """Compare ``UCBDecisionModel`` vs ``FixedAllocationBaseline`` via ``DecisionRouter``.
+
+    The UCB policy learns through ``discovery_step``'s own feedback
+    (``DecisionRouter.observe``, once per step); the benchmark does not call
+    ``observe_outcome`` itself. ``ucb_model`` defaults to a fresh
+    ``UCBDecisionModel``.
+    """
     episodes = list(parents) if parents is not None else _default_benchmark_parents()
-    ucb_model = UCBDecisionModel()
+    if ucb_model is None:
+        ucb_model = UCBDecisionModel()
     baseline_model = FixedAllocationBaseline()
     router = DecisionRouter(
         {"baseline": baseline_model, "ucb": ucb_model},
@@ -187,10 +201,8 @@ def run_benchmark(
                     target=target, budget=budget,
                     verifier=verifier, backend=backend_name, step=step_idx,
                 )
-                log = res.log_record()
-                if backend_name == "ucb":
-                    ucb_model.observe_outcome(res.export, log)
-
+                # discovery_step has already fed this step's outcome to the
+                # policy (feedback=True); observing it again would count it twice.
                 passes_this_step = sum(
                     1 for c in res.candidates
                     if c.action == "verified" and c.verifier and c.verifier.get("passes") is True
@@ -216,6 +228,7 @@ def run_benchmark(
         "budget": budget,
         "backends": stats,
         "ucb_arms_learned": len(ucb_model.arm_pulls),
+        "ucb_observations": ucb_model.observations,
     }
 
 

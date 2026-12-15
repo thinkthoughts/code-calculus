@@ -173,13 +173,13 @@ RATE_AHEAD = [
 ]
 GRAFTS = [
     ({"op": "E-GRAFT", "qubit": 2, "sector": "X",
-      "ordered_row_ids": ["a9001", "a9002"]}, "re-measure", 6, 1),
+      "ordered_row_ids": ["a9001", "a9002"]}, "certify", 6, 1),
     ({"op": "E-GRAFT", "qubit": 6, "sector": "X",
-      "ordered_row_ids": ["a9001", "a9002", "a9003"]}, "re-measure", 6, 1),
+      "ordered_row_ids": ["a9001", "a9002", "a9003"]}, "certify", 6, 1),
     ({"op": "E-GRAFT", "qubit": 2, "sector": "Z",
-      "ordered_row_ids": ["b9001", "b9002"]}, "re-measure", 6, 1),
+      "ordered_row_ids": ["b9001", "b9002"]}, "certify", 6, 1),
     ({"op": "E-GRAFT", "qubit": 6, "sector": "Z",
-      "ordered_row_ids": ["b9001", "b9002", "b9003"]}, "re-measure", 6, 1),
+      "ordered_row_ids": ["b9001", "b9002", "b9003"]}, "certify", 6, 1),
 ]
 
 
@@ -187,9 +187,11 @@ class DominationTests(unittest.TestCase):
     """Domination on the Steane code's batch at target 2.
 
     Axes (verdict, full, X and Z lower endpoints): each peel certifies with
-    lowers (2, 3, 2) or (2, 2, 3); each graft is re-measure with lowers
-    (0, 3, 0) or (0, 0, 3); the puncture and both deletions are re-measure
-    with lowers (0, 0, 0) and k = 2, one ahead of every other child.
+    lowers (2, 3, 2) or (2, 2, 3); since the graft tightening T1 (admitted
+    2026-12-11) each graft certifies with the same lowers, (2, 3, 2) or
+    (2, 2, 3), so no graft is behind a peel; the puncture and both deletions
+    are re-measure with lowers (0, 0, 0) and k = 2, one ahead of every other
+    child.
     """
 
     def batch(self, **kwargs):
@@ -203,13 +205,14 @@ class DominationTests(unittest.TestCase):
             self.assertTrue(board_connected(result["state"]),
                             result["operation"])
 
-    def test_grafts_dominated_by_the_certify_peels(self):
-        # A certify peel is ahead on the verdict and at least as good on
-        # every lower endpoint of each graft, at the same k: all four grafts
-        # are dropped.  The rate-ahead children survive (next test).
+    def test_grafts_tie_with_the_certify_peels(self):
+        # Each graft now certifies with the intervals of a peel (T1: the
+        # non-spliced lower endpoint carries less one, floored at 2), so no
+        # peel is strictly ahead of a graft and domination drops none.  The
+        # rate-ahead children survive (next test).
         self.assertEqual(_summary(self.batch(reduce_by_domination=False)),
-                         [PEEL_X, PEEL_Z] + RATE_AHEAD + GRAFTS)
-        self.assertEqual(_summary(self.batch()), [PEEL_X, PEEL_Z] + RATE_AHEAD)
+                         [PEEL_X, PEEL_Z] + GRAFTS + RATE_AHEAD)
+        self.assertEqual(_summary(self.batch()), [PEEL_X, PEEL_Z] + GRAFTS + RATE_AHEAD)
 
     def test_a_child_ahead_on_k_is_never_dropped(self):
         # The certify peels beat the puncture and the deletions on every
@@ -223,7 +226,7 @@ class DominationTests(unittest.TestCase):
         # No certify child is removed by domination.
         self.assertEqual(
             [item for item in _summary(self.batch()) if item[1] == "certify"],
-            [PEEL_X, PEEL_Z])
+            [PEEL_X, PEEL_Z] + GRAFTS)
 
     def test_tighter_upper_endpoint_dominates(self):
         tight = _result(DistanceLedger(

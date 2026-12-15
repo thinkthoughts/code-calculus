@@ -21,9 +21,9 @@ A state is *check-free* when it displays no row. `SectorsTogether s` says that
   state to a state that displays a row.
 
 That every member of the HGP family and of the lifted family satisfies
-`SectorsTogether` is the other half of Proposition 7 (its Lemma 3). It is
-hand-derived and is not mechanized here, so these theorems do not
-machine-check a family-level statement.
+`SectorsTogether` is the other half of Proposition 7 (its Lemma 3). The HGP
+half is mechanized in `HgpSectorsTogether.lean` (`hgpMember_sectorsTogether`,
+`hgp_rowless_not_joined`); the lifted half is hand-derived.
 -/
 
 /-- `s` displays an `X`-row exactly when it displays a `Z`-row. -/

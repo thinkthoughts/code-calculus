@@ -8,7 +8,9 @@ normative cells and dated hand derivations are in
 `spec/CLAIMS.md`, and
 `spec/OPERATIONAL_SEMANTICS.md` §4.37;
 where this note and `spec/` touch the same ground, `spec/` wins. The
-derivations remain hand derivations (not machine-checked).
+derivations remain hand derivations (not machine-checked); §4.93 of
+`OPERATIONAL_SEMANTICS.md` mechanizes the at-state rules in both directions
+in a finite operator model.
 
 **Source.** Nelson, Danageozian, Cao, Economou, and Barnes, *From Syndromes to
 Computation: A General Framework for Logical Operations in Quantum

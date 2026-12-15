@@ -4,6 +4,7 @@ import CodeCalculus.FixtureReplay
 import CodeCalculus.WellFormedBool
 import CodeCalculus.Soundness
 import CodeCalculus.CertificateInstances
+import CodeCalculus.EvalWellFormedness
 
 /-!
 # Fixture replays under `Eval` and `EvalExpr` (WP6)
@@ -440,26 +441,26 @@ theorem fixture_W30_eval :
     Eval (Command.peel 1 Sector.X 0) fixture_W30_initial fixture_W30_result :=
   Eval.peel (by decide) ⟨{ id := 0, sector := Sector.X, support := [1, 2] }, by simp [fixture_W30_initial], rfl, rfl, by decide⟩
     (by decide) (by rintro ⟨r, hr, hsec, hsup⟩; simp [fixture_W30_initial] at hr; rcases hr with rfl | rfl <;> simp_all [oppositeSector])
-    (by decide) fixture_W30_result_wf
+    (by decide)
 
 /-- W31: `peel(2, X; a1)` on W0 fails unique touch. -/
 theorem fixture_W31_no_eval :
     ¬ ∃ t, Eval (Command.peel 2 Sector.X 0) fixture_W0_initial t := by
   rintro ⟨t, h⟩
   cases h with
-  | peel _ _ hlen _ _ _ => exact absurd hlen (by decide)
+  | peel _ _ hlen _ _ => exact absurd hlen (by decide)
 
 /-- W32: `puncture(1)` on W0. -/
 theorem fixture_W32_eval :
     Eval (Command.puncture 1) fixture_W0_initial fixture_W32_result :=
-  Eval.puncture (by decide) (by decide) fixture_W32_result_wf
+  Eval.puncture (by decide) (by decide)
 
 /-- W33: `puncture(9)` on W0 fails qubit membership. -/
 theorem fixture_W33_no_eval :
     ¬ ∃ t, Eval (Command.puncture 9) fixture_W0_initial t := by
   rintro ⟨t, h⟩
   cases h with
-  | puncture hq _ _ => exact absurd hq (by decide)
+  | puncture hq _ => exact absurd hq (by decide)
 
 /-- Helper: `extend_ok` from decidable pieces. -/
 theorem extend_ok_W34 : extend_ok fixture_W0_initial [4] [(Sector.X, [4])] := by
@@ -473,37 +474,37 @@ theorem extend_ok_W34 : extend_ok fixture_W0_initial [4] [(Sector.X, [4])] := by
 /-- W34: `extend([4]; [(X, [4])])` on W0. -/
 theorem fixture_W34_eval :
     Eval (Command.extend [4] [(Sector.X, [4])]) fixture_W0_initial fixture_W34_result :=
-  Eval.extend extend_ok_W34 (by decide) fixture_W34_result_wf (by decide)
+  Eval.extend extend_ok_W34 (by decide) (by decide)
 
 /-- W35: `extend([1]; [])` on W0 fails disjointness. -/
 theorem fixture_W35_no_eval :
     ¬ ∃ t, Eval (Command.extend [1] []) fixture_W0_initial t := by
   rintro ⟨t, h⟩
   cases h with
-  | extend hok _ _ _ =>
+  | extend hok _ _ =>
       have h1 : ¬ fixture_W0_initial.Q.contains 1 := hok.1 1 (by simp)
       exact absurd h1 (by decide)
 
 /-- W36: `hadamard([1, 2, 3])` on W0. -/
 theorem fixture_W36_eval :
     Eval (Command.hadamard [1, 2, 3]) fixture_W0_initial fixture_W36_result :=
-  Eval.hadamard (Or.inl (List.Perm.refl _)) (by decide) fixture_W36_result_wf
+  Eval.hadamard (Or.inl (List.Perm.refl _)) (by decide)
 
 /-- W37: `hadamard([1])` on W0 fails the splitting guard. -/
 theorem fixture_W37_no_eval :
     ¬ ∃ t, Eval (Command.hadamard [1]) fixture_W0_initial t := by
   rintro ⟨t, h⟩
   cases h with
-  | hadamard hperm _ _ =>
+  | hadamard hperm _ =>
       rcases hperm with hp | he
       · exact absurd hp.length_eq (by decide)
       · exact absurd he (by decide)
-  | hadamardSplit _ hguard _ _ _ _ => exact absurd hguard (by decide)
+  | hadamardSplit _ hguard _ _ => exact absurd hguard (by decide)
 
 /-- W38: `rebase(X; [[1, 1], [0, 1]])` on W0. -/
 theorem fixture_W38_eval :
     Eval (Command.rebase Sector.X [[1, 1], [0, 1]]) fixture_W0_initial fixture_W38_result := by
-  refine Eval.rebase (by decide) ?_ (by decide) fixture_W38_result_wf (by decide)
+  refine Eval.rebase (by decide) ?_ (by decide) (by decide)
   refine ⟨by decide, ?_, by decide⟩
   intro cs hcs
   simp at hcs
@@ -516,7 +517,7 @@ theorem fixture_W39_no_eval :
     ¬ ∃ t, Eval (Command.rebase Sector.X [[1, 1], [1, 1]]) fixture_W0_initial t := by
   rintro ⟨t, h⟩
   cases h with
-  | rebase _ hok _ _ _ =>
+  | rebase _ hok _ _ =>
       have hrank : rankBitmasks (([[1, 1], [1, 1]] : List (List Nat)).map matrixRowMask) =
           (sectorRows fixture_W0_initial Sector.X).length := hok.2.2
       exact absurd hrank (by decide)
@@ -595,7 +596,7 @@ theorem fixture_W44_inner_eval :
     (decoupleDelta fixture_W44_initial [2] [Sector.X])
     (decoupleAdds fixture_W44_initial [2] [Sector.X])) ?_ ?_
   · rw [hDelta, hAdds]
-    refine Eval.extend ?_ rfl (encodingWellFormed_of_bool (by decide)) (by decide)
+    refine Eval.extend ?_ rfl (by decide)
     refine ⟨?_, by decide, ?_, ?_⟩
     · intro q hq
       rcases List.mem_cons.mp hq with rfl | hq
@@ -613,7 +614,7 @@ theorem fixture_W44_inner_eval :
       cases hrun : extendRun fixture_W44_initial [2, 3] [(Sector.X, [2]), (Sector.X, [3])] with
       | ok _ => trivial
       | error _ => rw [hrun] at hext; cases hext
-  · refine Eval.cnotSwap ?_ (by decide) fixture_W44_result_wf
+  · refine Eval.cnotSwap ?_ (by decide)
     unfold cnotMatrix_ok
     decide
 
@@ -649,7 +650,7 @@ theorem fixture_W45_inner_eval :
     (decoupleDelta fixture_W44_initial [2] [Sector.X])
     (decoupleAdds fixture_W44_initial [2] [Sector.X])) ?_ ?_
   · rw [hDelta, hAdds]
-    refine Eval.extend ?_ rfl (encodingWellFormed_of_bool (by decide)) (by decide)
+    refine Eval.extend ?_ rfl (by decide)
     refine ⟨?_, by decide, ?_, ?_⟩
     · intro q hq
       rcases List.mem_cons.mp hq with rfl | hq
@@ -667,7 +668,7 @@ theorem fixture_W45_inner_eval :
       cases hrun : extendRun fixture_W44_initial [2, 3] [(Sector.X, [2]), (Sector.X, [3])] with
       | ok _ => trivial
       | error _ => rw [hrun] at hext; cases hext
-  · refine Eval.cnotSwap ?_ (by decide) (encodingWellFormed_of_bool (by decide))
+  · refine Eval.cnotSwap ?_ (by decide)
     unfold cnotMatrix_ok
     decide
 
@@ -730,7 +731,7 @@ theorem fixture_W47_no_eval :
 theorem fixture_W48_eval :
     Eval (Command.cnotSwap [[true, true, false], [false, true, false], [false, false, true]])
       fixture_W0_initial fixture_W48_result := by
-  refine Eval.cnotSwap ?_ (by decide) fixture_W48_result_wf
+  refine Eval.cnotSwap ?_ (by decide)
   unfold cnotMatrix_ok
   decide
 
@@ -740,12 +741,12 @@ theorem fixture_W49_no_eval :
       fixture_W0_initial t := by
   rintro ⟨t, h⟩
   cases h with
-  | cnotSwap hok _ _ =>
+  | cnotSwap hok _ =>
       exact absurd hok (by unfold cnotMatrix_ok; decide)
 
 /-- W50: `hadamard([0, 1, 2])` on split-subset state. -/
 theorem fixture_W50_eval :
     Eval (Command.hadamard [0, 1, 2]) fixture_W50_initial fixture_W50_result :=
-  Eval.hadamardSplit (by decide) (by decide) (by decide) fixture_W50_result_wf (by decide) (by decide)
+  Eval.hadamardSplit (by decide) (by decide) (by decide) (by decide)
 
 end CodeCalculus

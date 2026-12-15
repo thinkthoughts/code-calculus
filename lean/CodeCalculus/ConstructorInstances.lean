@@ -1,4 +1,6 @@
 import CodeCalculus.BalancedOverlap
+import CodeCalculus.CosetLift
+import CodeCalculus.QuotientCommute
 
 /-!
 # Kernel-checked instances of the typed constructors
@@ -28,7 +30,13 @@ inputs the consumer refuses, failing the Lean typing checks.
 (constant coefficients, and a rank-2 local system with unipotent monodromy),
 and `sheaf_torus2_eq_nested` says the first is the `L-NESTED-CSS` state of
 its two coboundaries. `twoblock_poly_z7` is `L-GROUP-ALGEBRA` built from the
-cyclic-polynomial presentation `(P; f, g)`. Agreement on these instances is evidence about the transcription,
+cyclic-polynomial presentation `(P; f, g)`. `coset_s3` is the coset lift
+`lift_{G;H}(A, B)` of §4.49 over `S_3` with `H = ⟨s⟩` (`n = 9`), its
+well-formedness the general theorem `evalExpr_liftCoset_wf`;
+`coset_s3_trivial_subgroup` reads the general theorem
+`tableCosetLiftState_nil` on the inputs of `lift_s3`,
+and `coset_s3_outside_normalizer_refused` is a term of `B` outside
+`N_{S_3}(H)`, which the consumer refuses. Agreement on these instances is evidence about the transcription,
 not a proof that the two implementations agree on every input.
 -/
 
@@ -966,7 +974,7 @@ theorem quotient_z2_state : quotientState quotient_parent [[(0, 0), (1, 1), (2, 
 
 theorem quotient_z2_eval : EvalExpr (StateExpr.quotient (StateExpr.base quotient_parent) [[(0, 0), (1, 1), (2, 2), (3, 3)], [(0, 2), (1, 3), (2, 0), (3, 1)]]) quotient_z2 :=
   quotient_z2_state ▸ EvalExpr.quotient quotient_parent_wellFormed (by decide) (by decide) (by decide)
-    (by decide) (by decide) (EvalExpr.base _)
+    (by decide) (EvalExpr.base _)
 
 theorem quotient_z2_wellFormed : EncodingWellFormed quotient_z2 :=
   evalExpr_quotient_wf quotient_z2_eval
@@ -1049,6 +1057,43 @@ theorem lift_s3_n : lift_s3.Q.length = 18 := by decide
 theorem lift_s3_k : stateK lift_s3 = 2 := by
   rw [stateK_of_wf lift_s3 lift_s3_wellFormed]
   decide
+
+def coset_s3 : CodeState := {
+  Q := [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  rows := [
+    { id := 0, sector := Sector.X, support := [0, 2, 6] },
+    { id := 1, sector := Sector.X, support := [0, 1, 7] },
+    { id := 2, sector := Sector.X, support := [1, 2, 8] },
+    { id := 3, sector := Sector.X, support := [3, 5, 6] },
+    { id := 4, sector := Sector.X, support := [3, 4, 7] },
+    { id := 5, sector := Sector.Z, support := [0, 3, 6, 7] },
+    { id := 6, sector := Sector.Z, support := [1, 4, 7, 8] },
+    { id := 7, sector := Sector.Z, support := [2, 5, 6, 8] }
+  ],
+  used := [0, 1, 2, 3, 4, 5, 6, 7]
+}
+
+theorem coset_s3_state : tableCosetLiftState s3_table [3] [[[0, 1]]] [[[0], [3]]] = coset_s3 := by decide
+
+theorem coset_s3_eval : EvalExpr (StateExpr.liftCoset s3_table [3] [[[0, 1]]] [[[0], [3]]]) coset_s3 :=
+  coset_s3_state ▸ EvalExpr.liftCoset (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide)
+
+theorem coset_s3_wellFormed : EncodingWellFormed coset_s3 :=
+  evalExpr_liftCoset_wf coset_s3_eval
+
+theorem coset_s3_n : coset_s3.Q.length = 9 := by decide
+
+theorem coset_s3_k : stateK coset_s3 = 1 := by
+  rw [stateK_of_wf coset_s3 coset_s3_wellFormed]
+  decide
+
+theorem coset_s3_trivial_subgroup :
+    tableCosetLiftState s3_table [] [[[0, 1]]] [[[0], [3]]] = lift_s3 :=
+  (tableCosetLiftState_nil (by decide) _ _).trans lift_s3_state
+
+theorem coset_s3_outside_normalizer_refused :
+    tableNormalizerTyped s3_table [3] [[[1]]] = false := by decide
 
 def s3_right : List (List Nat) := [[0, 1, 2, 3, 4, 5], [1, 2, 0, 5, 3, 4], [2, 0, 1, 4, 5, 3], [3, 4, 5, 0, 1, 2], [4, 5, 3, 2, 0, 1], [5, 3, 4, 1, 2, 0]]
 

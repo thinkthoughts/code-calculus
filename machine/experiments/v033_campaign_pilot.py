@@ -1277,8 +1277,7 @@ def _k6_batches(seed, args):
     """
     from machine.decision_router import (  # noqa: E402
         DecisionRouter, FixedAllocationBaseline)
-    from machine.discovery_export import export_batch  # noqa: E402
-    from machine.planner import plan  # noqa: E402
+    from machine.discovery_loop import prepare_batch  # noqa: E402
 
     router = DecisionRouter({"fixed": FixedAllocationBaseline()},
                             default="fixed")
@@ -1303,99 +1302,64 @@ def _k6_batches(seed, args):
             fam[reason] = fam.get(reason, 0) + 1
             continue
         seen.add(key)
-        ledger = _sourced_parent(state, exact)
-        results = plan(state, ledger, target=exact["d"])
-        export = export_batch(state, ledger, results, target=exact["d"],
+        batch = prepare_batch(state, _sourced_parent(state, exact), router,
+                              target=exact["d"], backend="fixed",
                               run_label="k6-%d-%s" % (seed, family))
-        decision = router.decide(export, budget=len(results),
-                                 backend="fixed")
-        by_id = {c["id"]: (c, r)
-                 for c, r in zip(export["candidates"], results)}
-        queue = [by_id[cid] for cid in decision.selected
-                 if by_id[cid][0]["verdict"] == "re-measure"]
-        batches.append({"family": family, "export": export,
+        batches.append({"family": family, "export": batch["export"],
                         "parent": [state.n(), state.k(), exact["d"],
                                    max_check_weight(state)],
-                        "target": exact["d"], "queue": queue,
-                        "decided_by_bounds": sum(
-                            1 for r in results
-                            if r["verdict"] != "re-measure")})
+                        "target": exact["d"], "queue": batch["queue"],
+                        "decided_by_bounds": len(batch["decided"])})
     return batches, skipped
 
 
 def k6_family_queues(batches):
     """Per family, its parents' ``re-measure`` candidates interleaved
-    round-robin, each parent's in the planner's (fixed) order."""
-    families = {}
-    for b in batches:
-        families.setdefault(b["family"], []).append(b)
-    queues = {}
-    for family, members in families.items():
-        lists = [[(b, cand, res) for cand, res in b["queue"]]
-                 for b in members]
-        merged = []
-        for i in range(max((len(x) for x in lists), default=0)):
-            merged += [x[i] for x in lists if i < len(x)]
-        if merged:
-            queues[family] = merged
-    return queues
+    round-robin, each parent's in the planner's (fixed) order
+    (``discovery_loop.interleave_queues``)."""
+    from machine.discovery_loop import interleave_queues  # noqa: E402
+    return interleave_queues(batches, key="family")
 
 
 def k6_allocate(queues, budget, allocation, evaluate, family_order=None):
     """Spend up to ``budget`` verifier calls over the family ``queues``.
 
-    * ``fixed``: an equal share per family, one call per family in turn,
-      in ``FixedAllocationBaseline`` order inside each family. The share of
-      a family that runs out passes to the others in the same fixed order.
-    * ``ucb``: before each call, ``UCBDecisionModel`` scores the next
-      candidate of every family with the family as its arm; the highest
-      score is verified, and its reward goes back through
+    Both allocations run on ``discovery_loop.spend_shared_budget``:
+
+    * ``fixed`` (its ``round-robin``): an equal share per family, one call
+      per family in turn, in ``FixedAllocationBaseline`` order inside each
+      family. The share of a family that runs out passes to the others in
+      the same fixed order.
+    * ``ucb`` (its ``policy``): before each call, ``UCBDecisionModel``
+      scores the next candidate of every family with the family as its arm;
+      the highest score is verified, and its reward goes back through
       ``observe_outcome``.
 
     The two differ only in which family gets each call. ``evaluate(batch,
     cand, result)`` verifies one candidate and returns a dict with a
     numeric ``reward``. Returns the evaluations in call order.
     """
+    from machine.decision_router import DecisionRouter  # noqa: E402
+    from machine.discovery_loop import spend_shared_budget  # noqa: E402
     from machine.experiments.decision_router_benchmark import (  # noqa: E402
         UCBDecisionModel)
     if allocation not in K6_ALLOCATIONS:
         raise ValueError("unknown allocation %r" % (allocation,))
     order = list(family_order or sorted(queues))
-    pos = {f: 0 for f in order}
     family_of = {}
     for f in order:
         for batch, _cand, _res in queues.get(f, []):
             family_of[batch["export"]["parent"]["digest"]] = f
     model = UCBDecisionModel(
         arm_fn=lambda cand, parent: (family_of[parent["digest"]],))
-    calls, turn = [], 0
-
-    def score(f):
-        batch, cand, _res = queues[f][pos[f]]
-        return model._checked_score(cand, batch["export"]["parent"])
-
-    while len(calls) < budget:
-        live = [f for f in order if pos[f] < len(queues.get(f, []))]
-        if not live:
-            break
-        if allocation == "fixed":
-            while order[turn % len(order)] not in live:
-                turn += 1
-            family = order[turn % len(order)]
-            turn += 1
-        else:
-            family = max(live, key=lambda f: (score(f), -order.index(f)))
-        batch, cand, res = queues[family][pos[family]]
-        pos[family] += 1
-        record = dict(evaluate(batch, cand, res), family=family,
-                      call=len(calls))
-        calls.append(record)
-        if allocation == "ucb":
-            model.observe_outcome(
-                batch["export"],
-                {"outcome": {"candidates": [{"id": cand["id"]}]}},
-                reward_fn=lambda _c, _e, r=record["reward"]: r)
-    return calls
+    router = DecisionRouter({"ucb": model}, default="ucb")
+    calls = spend_shared_budget(
+        queues, router, budget=budget, run=evaluate,
+        allocation="policy" if allocation == "ucb" else "round-robin",
+        group_order=order, feedback=allocation == "ucb",
+        observe_kwargs={"reward_fn": lambda _c, entry: entry["reward"]})
+    return [dict(c["outcome"], family=c["group"], call=c["call"])
+            for c in calls]
 
 
 def _k6_spread(values):

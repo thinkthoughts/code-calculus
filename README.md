@@ -238,7 +238,9 @@ fields: they are not part of state identity, not minted, and not transported by
 
 - **Gates:** Gate 0 (record completeness) and Gate 1 (formal syntax) are
  ratified. Gates 2–6 are ratified (2026-11-19); Gate 7 is ratified for
- `stdCSS-3` (2026-11-26). See `spec/GATES.md`.
+ `stdCSS-3` (2026-11-26). The extended-state layer stays outside the stopping
+ point of `stdCSS`; the two symplectic moves are admitted on the separate line
+ `stdStab-1` (2026-12-11). See `spec/GATES.md`.
 - **Obligations:** every obligation in scope has a dated hand derivation in
  `spec/OPERATIONAL_SEMANTICS.md` §4; the ledger is `spec/OBLIGATIONS.md`.
  Machine-checked soundness is **not** claimed in full. `OBL-JUDGMENT-SOUNDNESS`
@@ -306,7 +308,7 @@ python3 machine/experiments/stress_campaign.py --challenge-root ../qldpc-challen
 | Entry type | Check lists | Parent in this calculus |
 | --- | --- | --- |
 | `CSS` | `checks.X` and `checks.Z`, no `checks.S` | yes, when it ingests ([`spec/REPRESENTATION.md`](spec/REPRESENTATION.md) §9.2) |
-| `stabilizer` | `checks.S`, no `checks.X` or `checks.Z` | no |
+| `stabilizer` | `checks.S`, no `checks.X` or `checks.Z` | no; a stabilizer-sort search seed (below) |
 
 To `CodeState.from_challenge` and to the filter below, any other `code_type`,
 or check lists that do not match the type, is **malformed**. `ingest` follows
@@ -327,6 +329,21 @@ it. The board requires a code that is CSS after single-qubit Cliffords to be
 submitted as `CSS`, so an accepted `stabilizer` entry would need larger blocks,
 and may have none. The model in `machine/symplectic_calculus.py` is not
 normative and is not a second route.
+
+**Stabilizer-sort search (line `stdStab-1`).** The frontier search can seed
+a campaign with stabilizer entries (`SymplecticState.from_challenge`, whose
+ledger's upper endpoint is the entry's validated Pauli witness and whose lower
+endpoint is 0) and with CSS parents crossed by `X-SYMPLECTIC-HALVE`
+([`machine/README.md`](machine/README.md)). This is search control on the
+admitted stabilizer sort, not ingestion into the CSS state model above. Its
+board route is **direct**: a stabilizer-sort find is checked by the challenge's
+verifier as a `code_type: "stabilizer"` entry (`checks.S`, one Pauli-weight
+witness `distance.P`) against the stabilizer leaderboard, and a find that
+`X-SYMPLECTIC-DOUBLE` returns to the CSS sort is checked as a `CSS` entry
+against the CSS one. A code that is CSS after single-qubit Cliffords belongs
+on the CSS board; the verifier rejects it as a stabilizer entry, and the
+search records that as `rejected`. A direct stabilizer submission is for codes
+with no such image.
 
 To sort a challenge checkout into CSS parents, stabilizer entries, and refused
 documents:
@@ -390,7 +407,7 @@ If you use code-calculus in your work, please cite the repository:
  title = {code-calculus: A formal calculus of transformations on CSS quantum error-correcting codes},
  author = {Mathys Rennela},
  year = {2026},
- version = {0.3.3},
+ version = {0.4.0},
  publisher = {Unitary Foundation},
  url = {https://github.com/unitaryfoundation/code-calculus},
  license = {Apache-2.0}

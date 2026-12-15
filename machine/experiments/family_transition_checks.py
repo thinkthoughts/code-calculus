@@ -11,6 +11,18 @@ completeness for the elementary fragment as follows.
 * The balanced family has no such lemma: the balanced product over Z_2 of
   `[[1], [1]]` (rows exchanged) with `[[1, 1]]` (columns exchanged) has the
   single X-row {0, 1} and no Z-row. Its statement stays open.
+* §4.67, Proposition 10: every state on n >= 2 qubits with no Z-row and an
+  X row space of dimension 1 to n - 1 is a balanced member over Z_2
+  (`balanced_x_only_member`, checked here on every such row space with
+  n <= 5), and a balanced member can display a Z-row and no X-row
+  (`balanced_z_only_instance`).
+* §4.75, Propositions 11 and 12: a balanced member on two qubits has row
+  spaces of dimension at most 1, and a member with no X-row has a Z row space
+  with even overlap with both parts of a partition of its qubits. The census
+  of two and three qubits (`small_balanced_census`) reaches every code those
+  propositions do not exclude, except the full X code on three qubits.
+* §4.75, Proposition 13: an E-EXTEND step raises the full distance from 1
+  to 2 (`relative_completeness_full_instance`).
 * Proposition 8: `concat(O, free({0}))` is `O`, and `product(A, free({0}))`
   is `A`, so those two families are CSS_{>= 1} and CSS_{>= 0}. A double has an
   even number of qubits, so the doubled family is not transition complete.
@@ -40,6 +52,7 @@ from machine.priced_calculus import (  # noqa: E402
     CodeState, Malformed, NoDerivation, Row)
 
 import hgp_transition_search as hgp_search  # noqa: E402
+from machine import oracle  # noqa: E402
 
 
 def matrices(m, n):
@@ -193,6 +206,326 @@ def balanced_one_sector_instance():
         [[1, 1]], {"rows": [keep], "cols": [swap]})[0]
 
 
+def subspaces(n):
+    """Every subspace of F_2^n, as a frozenset of nonzero masks, with a basis."""
+    seen = {}
+    for size in range(n + 1):
+        for basis in itertools.combinations(range(1, 1 << n), size):
+            span = {0}
+            for b in basis:
+                span |= {v ^ b for v in span}
+            if len(span) == 1 << size:
+                key = frozenset(v for v in span if v)
+                seen.setdefault(key, basis)
+    return seen
+
+
+def systematic(n, basis):
+    """Reduced row echelon form of ``basis``: (pivots, rows), each row a mask
+    over ``n`` qubits with a single one among the pivot columns."""
+    rows = list(basis)
+    pivots = []
+    for col in range(n):
+        bit = 1 << col
+        index = next((i for i in range(len(pivots), len(rows))
+                      if rows[i] & bit), None)
+        if index is None:
+            continue
+        row = len(pivots)
+        rows[row], rows[index] = rows[index], rows[row]
+        for i in range(len(rows)):
+            if i != row and rows[i] & bit:
+                rows[i] ^= rows[row]
+        pivots.append(col)
+    return pivots, rows[:len(pivots)]
+
+
+def balanced_x_only_member(n, basis):
+    """§4.67, Proposition 10: the balanced product over Z_2 whose value has
+    the X row space spanned by ``basis`` (masks over ``n`` qubits, of
+    dimension r with 1 <= r <= n - 1) and no Z-row, up to a qubit bijection.
+
+    H1 has rows (k, s) for k < r and s in {0, 1}, columns the n - r
+    non-pivot qubits, entry the coefficient of that qubit in the k-th
+    systematic row; the generator exchanges (k, 0) and (k, 1) and fixes the
+    columns. H2 = [1 1] with its two columns exchanged."""
+    pivots, rows = systematic(n, basis)
+    free = [q for q in range(n) if q not in pivots]
+    r = len(pivots)
+    h1 = [[(rows[k] >> i) & 1 for i in free] for k in range(r) for _ in (0, 1)]
+    swap_rows = [2 * k + 1 - s for k in range(r) for s in (0, 1)]
+    keep_cols = list(range(len(free)))
+    return constructors.balanced_product(
+        (2,), h1, {"rows": [swap_rows], "cols": [keep_cols]},
+        [[1, 1]], {"rows": [[0]], "cols": [[1, 0]]})[0]
+
+
+def check_x_only_members(n_max=5):
+    """(subspaces checked, those whose balanced member has the target code
+    up to a qubit bijection), over every X row space of dimension 1 to n - 1
+    on n = 2, ..., n_max qubits."""
+    checked = agree = 0
+    for n in range(2, n_max + 1):
+        for space, basis in subspaces(n).items():
+            if not 1 <= len(basis) <= n - 1:
+                continue
+            member = balanced_x_only_member(n, basis)
+            target = hgp_search.code_key(tuple(range(n)), space, frozenset())
+            checked += 1
+            agree += code_key(member) == target
+    return checked, agree
+
+
+def balanced_z_only_instance():
+    """A balanced member with one Z-row and no X-row: over Z_2, H1 = [0 0]
+    with its columns exchanged and H2 = [1 1] with its columns exchanged.
+    The value has three qubits and the single Z-row on the two left
+    orbits."""
+    swap = [1, 0]
+    return constructors.balanced_product(
+        (2,), [[0, 0]], {"rows": [[0]], "cols": [swap]},
+        [[1, 1]], {"rows": [[0]], "cols": [swap]})[0]
+
+
+# --- §4.75: members on two and three qubits ---------------------------------
+
+# One balanced input per member code on two and three qubits, as
+# (group generators, H1, action1, H2, action2) in the consumer's
+# permutation-generator presentation. Each generator acts on the disjoint
+# union of the row and column indices of H1 and of H2. The instances were
+# found by a search over cyclic groups and A_4 and are recorded so that this
+# check is fast; the search is not part of any claim.
+SMALL_BALANCED_INSTANCES = [
+    ([[0, 1, 2, 3]], [[0]], {"cols": [[0]], "rows": [[0]]}, [[0]],
+     {"cols": [[0]], "rows": [[0]]}),
+    ([[1, 0, 2, 3, 5, 4]], [[0], [0]], {"cols": [[0]], "rows": [[1, 0]]},
+     [[1, 1]], {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[0, 1, 2, 3]], [[0]], {"cols": [[0]], "rows": [[0]]}, [[1]],
+     {"cols": [[0]], "rows": [[0]]}),
+    ([[1, 0, 2, 3, 5, 4]], [[1], [1]], {"cols": [[0]], "rows": [[1, 0]]},
+     [[1, 1]], {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[0, 1, 2, 3]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[1]],
+     {"cols": [[0]], "rows": [[0]]}),
+    ([[0, 1, 2, 3, 4]], [[0]], {"cols": [[0]], "rows": [[0]]}, [[0, 0]],
+     {"cols": [[0, 1]], "rows": [[0]]}),
+    ([[0, 2, 1, 3, 5, 4]], [[0, 0]], {"cols": [[1, 0]], "rows": [[0]]},
+     [[1, 1]], {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[1, 0, 2, 3, 4, 6, 5]], [[0], [0]], {"cols": [[0]], "rows": [[1, 0]]},
+     [[0, 0], [1, 1]], {"cols": [[1, 0]], "rows": [[0, 1]]}),
+    ([[0, 1, 2, 3, 4]], [[0]], {"cols": [[0]], "rows": [[0]]}, [[0, 1]],
+     {"cols": [[0, 1]], "rows": [[0]]}),
+    ([[0, 1, 2, 3, 4]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[0], [0]],
+     {"cols": [[0]], "rows": [[0, 1]]}),
+    ([[0, 1, 2, 3, 4]], [[0]], {"cols": [[0]], "rows": [[0]]}, [[1, 1]],
+     {"cols": [[0, 1]], "rows": [[0]]}),
+    ([[1, 0, 3, 2, 4, 5, 7, 6]], [[0], [0], [0], [0]],
+     {"cols": [[0]], "rows": [[1, 0, 3, 2]]}, [[1, 1]],
+     {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[0, 1, 2, 3, 4]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[0, 0]],
+     {"cols": [[0, 1]], "rows": [[0]]}),
+    ([[1, 0, 3, 2, 4, 5, 7, 6]], [[0], [0], [1], [1]],
+     {"cols": [[0]], "rows": [[1, 0, 3, 2]]}, [[1, 1]],
+     {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[0, 1, 2, 3, 4]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[0, 1]],
+     {"cols": [[0, 1]], "rows": [[0]]}),
+    ([[1, 0, 2, 3, 4, 6, 5]], [[0], [0]], {"cols": [[0]], "rows": [[1, 0]]},
+     [[1, 1], [1, 1]], {"cols": [[1, 0]], "rows": [[0, 1]]}),
+    ([[3, 0, 4, 1, 5, 2, 7, 8, 6, 9, 10, 13, 11, 12, 14],
+      [0, 4, 3, 2, 1, 5, 7, 6, 9, 8, 10, 12, 11, 14, 13]],
+     [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1],
+      [1, 1, 1, 1]],
+     {"cols": [[2, 0, 1, 3], [1, 0, 3, 2]],
+      "rows": [[1, 3, 5, 0, 2, 4], [0, 4, 3, 2, 1, 5]]},
+     [[1, 1, 1, 1]],
+     {"cols": [[2, 0, 1, 3], [1, 0, 3, 2]], "rows": [[0], [0]]}),
+    ([[0, 1, 2, 3, 4]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[0], [1]],
+     {"cols": [[0]], "rows": [[0, 1]]}),
+    ([[0, 1, 2, 3, 4]], [[0]], {"cols": [[0]], "rows": [[0]]}, [[1], [1]],
+     {"cols": [[0]], "rows": [[0, 1]]}),
+    ([[0, 2, 1, 3, 5, 4]], [[1, 1]], {"cols": [[1, 0]], "rows": [[0]]},
+     [[1, 1]], {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[1, 0, 3, 2, 4, 5, 7, 6]], [[1], [1], [1], [1]],
+     {"cols": [[0]], "rows": [[1, 0, 3, 2]]}, [[1, 1]],
+     {"cols": [[1, 0]], "rows": [[0]]}),
+    ([[0, 1, 2, 3, 4]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[1, 1]],
+     {"cols": [[0, 1]], "rows": [[0]]}),
+    ([[1, 0, 2, 3, 4, 6, 5]], [[1], [1]], {"cols": [[0]], "rows": [[1, 0]]},
+     [[1, 1], [1, 1]], {"cols": [[1, 0]], "rows": [[0, 1]]}),
+    ([[1, 0, 2, 4, 3, 6, 5]], [[1], [1]], {"cols": [[0]], "rows": [[1, 0]]},
+     [[1, 1], [1, 1]], {"cols": [[1, 0]], "rows": [[1, 0]]}),
+    ([[0, 1, 2, 3, 4]], [[1]], {"cols": [[0]], "rows": [[0]]}, [[1], [1]],
+     {"cols": [[0]], "rows": [[0, 1]]}),
+]
+
+
+def all_css_codes(n):
+    """Every CSS code on ``n`` qubits up to a bijection, as a dict from its
+    key to (X row space, Z row space), each a set of masks over 0..n-1."""
+    spaces = set()
+    for size in range(n + 1):
+        for basis in itertools.combinations(range(1, 1 << n), size):
+            span = {0}
+            for b in basis:
+                span |= {v ^ b for v in span}
+            if len(span) == 1 << size:
+                spaces.add(frozenset(span))
+    codes = {}
+    for x_space in spaces:
+        for z_space in spaces:
+            if all(bin(x & z).count("1") % 2 == 0
+                   for x in x_space for z in z_space):
+                key = hgp_search.code_key(
+                    tuple(range(n)), frozenset(v for v in x_space if v),
+                    frozenset(v for v in z_space if v))
+                codes.setdefault(key, (x_space, z_space))
+    return codes
+
+
+def dimension(space):
+    return len(space).bit_length() - 1
+
+
+def excluded_by_two_qubit_bound(n, x_space, z_space):
+    """§4.75, Proposition 11: on two qubits a member has row spaces of
+    dimension at most 1, and a zero X row space forces a zero Z row space."""
+    if n != 2:
+        return False
+    return (dimension(x_space) > 1 or dimension(z_space) > 1
+            or (len(x_space) == 1 and len(z_space) > 1))
+
+
+def has_even_partition(n, z_space):
+    """Some partition of the n qubits into two nonempty parts, each meeting
+    every vector of ``z_space`` evenly (§4.75, Proposition 12)."""
+    full = (1 << n) - 1
+    return any(all(bin(part & z).count("1") % 2 == 0
+                   and bin((full ^ part) & z).count("1") % 2 == 0
+                   for z in z_space)
+               for part in range(1, full))
+
+
+def excluded_without_x_rows(n, x_space, z_space):
+    """§4.75, Proposition 12: a member with a zero X row space has such a
+    partition."""
+    return len(x_space) == 1 and not has_even_partition(n, z_space)
+
+
+def small_balanced_census():
+    """For n = 2 and 3: the CSS codes, those a recorded instance reaches,
+    those Propositions 11 and 12 exclude, and the (dim X, dim Z) of those
+    left. Returns (census, the set of reached keys)."""
+    reached = set()
+    for gens, h1, a1, h2, a2 in SMALL_BALANCED_INSTANCES:
+        state = constructors.balanced_product({"generators": gens}, h1, a1,
+                                              h2, a2)[0]
+        reached.add(code_key(state))
+    census = {}
+    for n in (2, 3):
+        codes = all_css_codes(n)
+        members = {key for key in codes if key in reached}
+        excluded = {key for key, (x, z) in codes.items()
+                    if excluded_by_two_qubit_bound(n, x, z)
+                    or excluded_without_x_rows(n, x, z)}
+        left = set(codes) - members - excluded
+        census[n] = {
+            "codes": len(codes), "members": len(members),
+            "excluded": len(excluded),
+            "members_also_excluded": len(members & excluded),
+            "undecided": sorted(
+                (dimension(codes[key][0]), dimension(codes[key][1]))
+                for key in left),
+        }
+    return census, reached
+
+
+def masks_on_positions(state):
+    """The state's row spaces as masks over the positions 0..n-1."""
+    position = {q: i for i, q in enumerate(state.Q)}
+    _, x_space, z_space = row_spaces(state)
+
+    def relabel(space):
+        return {sum(1 << position[q] for q in state.Q if v >> q & 1)
+                for v in space}
+
+    return relabel(x_space), relabel(z_space)
+
+
+def check_bounds_on_outputs(states):
+    """(outputs seen, outputs breaking Proposition 11, outputs breaking
+    Proposition 12) over the given balanced outputs."""
+    seen = broken_11 = broken_12 = 0
+    for state in states:
+        seen += 1
+        x_space, z_space = masks_on_positions(state)
+        n = len(state.Q)
+        broken_11 += excluded_by_two_qubit_bound(n, x_space, z_space)
+        broken_12 += excluded_without_x_rows(n, x_space, z_space)
+    return seen, broken_11, broken_12
+
+
+def hyperplanes(space):
+    """Every subspace of codimension one in ``space``."""
+    dim = dimension(space)
+    out = set()
+    if dim == 0:
+        return out
+    vectors = sorted(v for v in space if v)
+    for basis in itertools.combinations(vectors, dim - 1):
+        span = {0}
+        for b in basis:
+            span |= {v ^ b for v in span}
+        if len(span) == 1 << (dim - 1):
+            out.add(frozenset(span))
+    return out
+
+
+def f1_reached_by_deletions(reached, n_values=(2, 3)):
+    """For each reached member code on n qubits, whether removing one row
+    space dimension at a time, through reached codes, leads to a code with no
+    Z-row and an X row space of dimension at most n - 1 (the class F_1 of
+    §4.67, Corollary 3). Deletion is read on codes: one sector's row space
+    drops to a hyperplane of itself. Returns (members, members that lead
+    there)."""
+    total = ok = 0
+    for n in n_values:
+        codes = all_css_codes(n)
+        members = {key for key in codes if key in reached}
+
+        def in_f1(key):
+            x_space, z_space = codes[key]
+            return len(z_space) == 1 and dimension(x_space) <= n - 1
+
+        for start in members:
+            total += 1
+            frontier, seen = [start], {start}
+            found = in_f1(start)
+            while frontier and not found:
+                x_space, z_space = codes[frontier.pop()]
+                children = ([(h, z_space) for h in hyperplanes(x_space)]
+                            + [(x_space, h) for h in hyperplanes(z_space)])
+                for cx, cz in children:
+                    child = hgp_search.code_key(
+                        tuple(range(n)), frozenset(v for v in cx if v),
+                        frozenset(v for v in cz if v))
+                    if child in members and child not in seen:
+                        seen.add(child)
+                        frontier.append(child)
+                        found = found or in_f1(child)
+            ok += found
+    return total, ok
+
+
+# --- §4.75, Proposition 13: the full distance after E-EXTEND -----------------
+
+def relative_completeness_full_instance():
+    """The parent (one qubit, no row) and the child of the E-EXTEND step that
+    adds the qubits 1, 2, 3 and the rows X{0,1,2,3} and Z{0,1,2,3}."""
+    parent = CodeState((0,), (), frozenset())
+    child = parent.extend_code((1, 2, 3), [("X", (0, 1, 2, 3)),
+                                           ("Z", (0, 1, 2, 3))])
+    return parent, child
+
+
 # --- the expression constructors --------------------------------------------
 
 def random_css(rng, n):
@@ -280,10 +613,37 @@ def run(out=sys.stdout):
         "status": "open: this enumeration is evidence about the family, "
                   "not a proof or a refutation",
     }
+    checked, agree = check_x_only_members(5)
+    z_only = balanced_z_only_instance()
+    report["balanced_x_only"] = {
+        "n_max": 5, "subspaces_checked": checked, "agree": agree,
+        "z_only_instance": {
+            "Q": list(z_only.Q),
+            "rows": [[r.sector, list(r.support)] for r in z_only.rows]},
+    }
     trials, concat_ok, product_ok = check_concat_and_product()
     report["concat_with_free_one"] = {"trials": trials, "agree": concat_ok}
     report["product_with_free_one"] = {"trials": trials, "agree": product_ok}
     report["doubles_of_one_qubit_states"] = len(doubles_of_one_qubit_states())
+    census, reached = small_balanced_census()
+    seen, broken_11, broken_12 = check_bounds_on_outputs(
+        balanced_members_z2(2))
+    members, lead_to_f1 = f1_reached_by_deletions(reached)
+    report["balanced_small_census"] = {
+        "by_n": census,
+        "z2_outputs_checked": seen,
+        "break_proposition_11": broken_11,
+        "break_proposition_12": broken_12,
+        "members_reaching_f1_by_deletions": [members, lead_to_f1],
+        "status": "evidence: membership comes from recorded instances and "
+                  "exclusion from Propositions 11 and 12 of §4.75",
+    }
+    parent, child = relative_completeness_full_instance()
+    report["relative_completeness_full"] = {
+        "parent": oracle.exact_distances(parent),
+        "child": oracle.exact_distances(child),
+        "child_k": child.k(),
+    }
     json.dump(report, out, indent=2)
     out.write("\n")
     return report

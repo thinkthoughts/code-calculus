@@ -1,5 +1,6 @@
 """Finite checks behind `spec/OPERATIONAL_SEMANTICS.md` §4.59, Lemma 3 and
-Propositions 7 and 8. Agreement is evidence about the stated
+Propositions 7 and 8, §4.67, Proposition 10, and §4.75, Propositions 11 to
+13. Agreement is evidence about the stated
 derivations, on the inputs enumerated, and confirms nothing beyond them."""
 
 import io
@@ -60,10 +61,71 @@ class BalancedTests(unittest.TestCase):
                          checks.code_key(checks.balanced_one_sector_instance()))
 
 
+    def test_every_proper_x_only_row_space_is_a_balanced_member(self):
+        # §4.67, Proposition 10, on every X row space of dimension 1 to
+        # n - 1 with n <= 5.
+        checked, agree = checks.check_x_only_members(5)
+        self.assertGreater(checked, 300)
+        self.assertEqual(agree, checked)
+
+    def test_a_balanced_member_displays_a_z_row_and_no_x_row(self):
+        instance = checks.balanced_z_only_instance()
+        self.assertEqual(instance.Q, (0, 1, 2))
+        self.assertEqual([(r.sector, r.support) for r in instance.rows],
+                         [("Z", (0, 1))])
+
     def test_the_bounded_enumeration_gives_five_of_nine_two_qubit_codes(self):
         codes = {checks.code_key(s) for s in checks.balanced_members_z2(2)
                  if s.n() == 2}
         self.assertEqual((len(codes), checks.css_code_count(2)), (5, 9))
+
+
+class SmallBalancedCensusTests(unittest.TestCase):
+    """§4.75, Propositions 11 and 12, on two and three qubits."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.census, cls.reached = checks.small_balanced_census()
+
+    def test_two_qubit_membership_is_decided(self):
+        # Five members, and Proposition 11 excludes the other four: the full
+        # X code and the three codes with a Z-row and no X-row.
+        self.assertEqual(self.census[2], {
+            "codes": 9, "members": 5, "excluded": 4,
+            "members_also_excluded": 0, "undecided": []})
+
+    def test_three_qubit_membership_leaves_only_the_full_x_code(self):
+        self.assertEqual(self.census[3], {
+            "codes": 27, "members": 20, "excluded": 6,
+            "members_also_excluded": 0, "undecided": [(3, 0)]})
+
+    def test_no_small_balanced_output_breaks_propositions_11_or_12(self):
+        seen, broken_11, broken_12 = checks.check_bounds_on_outputs(
+            checks.balanced_members_z2(2))
+        self.assertGreater(seen, 1000)
+        self.assertEqual((broken_11, broken_12), (0, 0))
+
+    def test_the_sectors_are_not_exchangeable(self):
+        # The X-only code with the row {0} on two qubits is a member
+        # (Proposition 10); its exchange is excluded by Proposition 11.
+        x_only = checks.balanced_x_only_member(2, (1,))
+        self.assertIn(checks.code_key(x_only), self.reached)
+        self.assertTrue(checks.excluded_by_two_qubit_bound(2, {0}, {0, 1}))
+
+    def test_every_small_member_reaches_f1_by_deletions_inside_the_family(self):
+        members, ok = checks.f1_reached_by_deletions(self.reached)
+        self.assertEqual((members, ok), (25, 25))
+
+
+class RelativeCompletenessFullTests(unittest.TestCase):
+    def test_the_extend_step_raises_the_full_distance(self):
+        # §4.75, Proposition 13: the parent has d = 1, the child d = 2.
+        parent, child = checks.relative_completeness_full_instance()
+        self.assertEqual(checks.oracle.exact_distances(parent)["d"], 1)
+        distances = checks.oracle.exact_distances(child)
+        self.assertEqual((distances["X"], distances["Z"], distances["d"]),
+                         (2, 2, 2))
+        self.assertEqual(child.k(), 2)
 
 
 class ExpressionConstructorTests(unittest.TestCase):

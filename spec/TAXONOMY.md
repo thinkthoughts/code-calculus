@@ -69,9 +69,9 @@ The following identifiers are stable cross-references for the proposal, work pla
 | `X-GAUGING` | Gauging / logical measurement by gauging | Extended state model (deferred) |
 | `X-LOCAL-CLIFFORD` | Local/block-Clifford conjugation | Extended state model (deferred) |
 | `X-SUBSYSTEM` | Subsystem-code deformation | Extended state model |
-| `X-SYMPLECTIC-DOUBLE` | Symplectic doubling (general stabilizer → CSS) | Extended state model (deferred) |
-| `X-SYMPLECTIC-HALVE` | Symplectic halving (CSS → general stabilizer) | Extended state model (deferred) |
-| `X-DRESSED-QUOTIENT` | Dressed quotient (parent Pauli code + higher-form/cup-polynomial background + trivializing cover → commuting-projector code) | Extended state model (candidate; prior art Hsin, arXiv 2611.09538v1) |
+| `X-SYMPLECTIC-DOUBLE` | Symplectic doubling (general stabilizer → CSS) | Extended state model; admitted on line `stdStab-1` (2026-12-11); `contract-proved` (2026-12-13); see §4.3 record |
+| `X-SYMPLECTIC-HALVE` | Symplectic halving (CSS → general stabilizer) | Extended state model; admitted on line `stdStab-1` (2026-12-11); `contract-proved` (2026-12-13); see §4.3 record |
+| `X-DRESSED-QUOTIENT` | Dressed quotient (parent Pauli code + higher-form/cup-polynomial background + trivializing cover → commuting-projector code) | Extended state model (candidate; prior art Hsin, arXiv 2611.09538v1); a state of neither sort of `stdStab-1`, tracked separately |
 | `X-WEIGHT-REDUCTION` | Weight reduction to subsystem codes | Extended state model (candidate; §4.6) |
 
 ---
@@ -128,19 +128,16 @@ These operations change the displayed presentation or the names of objects. They
 | **Conditions** | The transport must be applied consistently to all presentation and context data |
 | **Parameter effects** | $n$, $k$, sector distances, and stabilizer dimensions are preserved |
 | **Primitive / derived** | Supporting primitive |
-| **Formalization status** | Command production `relabel(σ)` admitted 2026-11-27 (maintainer decision; `TERM_LANGUAGE.md` §1–§2; `OPERATIONAL_SEMANTICS.md` §2 card, §4.56), `transition-defined`. Until then it was required by presentation equivalence and not in the grammar. Mechanized: `Command.relabel`, `wf_relabelState`, `relabel_delete_comm` (`lean/CodeCalculus/Relabel.lean`) |
+| **Formalization status** | Command production `relabel(σ)` admitted 2026-11-27 (maintainer decision; `TERM_LANGUAGE.md` §1–§2; `OPERATIONAL_SEMANTICS.md` §2 card, §4.56), `transition-defined`. Until then it was required by presentation equivalence and not in the grammar. Mechanized: `Command.relabel`, `wf_relabelState`, `relabel_delete_comm`, `relabel_add_comm`, `relabel_relabel_comm`, `relabel_split_comm`, `relabel_compose_comm`, `relabel_inverse_skip` (`lean/CodeCalculus/Relabel.lean`), `relabel_graft_comm` (`lean/CodeCalculus/RelabelGraft.lean`) |
 | **Partial inverse** | The inverse relabeling |
 
 Qubit relabeling should be an explicit congruence of the calculus, not an accidental property of matrix layout. Since 2026-11-27 it is an explicit command, and the congruence is the conjugation law of `OBL-PRESENTATION-CONJUGATION`. On its stated scope, $m;\ \mathrm{relabel}_{\sigma_m}$ and $\mathrm{relabel}_\sigma;\ \sigma m$ have the same evaluations, with $\sigma_m$ the restriction of $\sigma$ to the namespace of $m$'s child (`OPERATIONAL_SEMANTICS.md` §4.56). The restriction matters for `E-GRAFT`, which removes a qubit.
 
-**Flagged dependency.** The transport claim above now carries stabilizer supports only; logical witnesses, interfaces, and certificates are not-yet-defined future-$\Pi$ data and are not transported. The dependency is thereby narrowed rather than resolved, and remains a prerequisite for `OBL-PRESENTATION-CONJUGATION`. The design-level type sketch for the logical-witness field lives in the superseded
-CONTEXT_FIELD_INVENTORY.md
-§4.1, retained as provenance; no clean successor exists in `spec/` (future-$\Pi$
+**Flagged dependency.** The transport claim above now carries stabilizer supports only; logical witnesses, interfaces, and certificates are not-yet-defined future-$\Pi$ data and are not transported. The dependency is thereby narrowed rather than resolved, and remains a prerequisite for `OBL-PRESENTATION-CONJUGATION`. The design-level type sketch for the logical-witness field was written in a
+superseded internal inventory of context fields; no successor exists in `spec/` (future-$\Pi$
 data is not MVP state data per [`STATE_MODEL.md`](STATE_MODEL.md) §1).
 
-*(Intentional provenance: `CONTEXT_FIELD_INVENTORY.md` is superseded; the type sketch above is a design proposal, not a normative
-definition. Citation retained for the historical record; not a normative
-dependency.)*
+*(That type sketch is a design proposal, not a normative definition.)*
 
 ## 1.2 Generator rebasing
 
@@ -166,7 +163,7 @@ The replacement must preserve independence and the generated row space. It is th
 
 ## 1.4 Presentation equivalence
 
-For the MVP, presentation equivalence identifies states related by permitted qubit relabelings, with generator identifiers and displayed rows transported along the bijection. Generator rebasing is not an MVP command or quotient: it is deferred until support-sensitive applicability and transport are formalized. The calculus retains a concrete presentation whenever a rule refers to a specific displayed generator or support pattern.
+For the MVP, presentation equivalence identifies states related by permitted qubit relabelings, with generator identifiers and displayed rows transported along the bijection. Generator rebasing is not an MVP command and is not a quotient: it was deferred from the MVP until support-sensitive applicability and transport were formalized, and was admitted as the command `rebase(τ; M)` on 2026-10-23 (§1.2), still without a quotient. The calculus retains a concrete presentation whenever a rule refers to a specific displayed generator or support pattern.
 
 ---
 
@@ -238,7 +235,7 @@ stays under `E-PEEL`, with no new ID and no derived command: the premise reads
 the display, the update is the peel's, and the composite is two admitted
 commands. For $|S|=2$ the move adds a `C-COLUMN-CNOT` fan-out, which keeps
 every row's weight from rising but does not preserve the distance (§4.61,
-Proposition 1). Neither end of the challenge's $[[957,105,4]]	o[[944,105,4]]$
+Proposition 1). Neither end of the challenge's $[[957,105,4]]\to[[944,105,4]]$
 reduction has a qubit with $e_q$ in a row space, so that reduction is not
 priced by this cell.
 
@@ -585,15 +582,13 @@ A naive tensor product of Hilbert spaces is not by itself a CSS-code operation. 
 
 **Qualification (prior-art sweep, 2026-09-30; **`proposed`, dispositioned
 2026-10-05** — repair (a) adopted).** Source: PRIOR_ART.md §1/§6 (arXiv
-2609.37231v1, read 2026-09-30), probed as `W20` in
-WORKED_EXAMPLES.md. This refines a placeholder. It
+2609.37231v1, read 2026-09-30), probed as the later-layer probe `W20` in a superseded internal
+worked-examples note. This refines a placeholder. It
 withdraws no prior claim, mints no operation identifier, and adds no operation:
 the record's status stays *Later extension*.
 
-*(Intentional provenance: `WORKED_EXAMPLES.md` is superseded; no
-clean successor in `spec/` for this worked-example record. The instance is
-retained as later-layer probe `W20` in (per the superseded
-file's successor note). Citation retained for the historical record; not a
+*(Later-layer probes, `W20` among them, are not recorded in
+`machine/fixtures/mvp_fixtures.json`; the citation is historical, not a
 normative dependency.)*
 
 - **What the instance shows.** The construction is the Audoux–Couvreur CSS tensor
@@ -646,8 +641,8 @@ normative dependency.)*
  constructor's raw output is still outside the well-formedness class — but the
  *rationale* must be rewritten to rest on that rather than on presentation
  counts. **This is the recorded-disposition-was-at-risk case materialising: D-2
- needs rework.** Action owed, ranked below D-1; see
- REDTEAM_D3_SPANNING_2026-10-10.md.
+ needs rework.** Action owed, ranked below D-1, in an internal red-team note of
+ 2026-10-10.
  **Actioned 2026-10-10 — this finding is now worked, not pending.** The
  rationale above has been rewritten and the citation corrected, both in this
  record. **Scope of what changed, stated so it is not read as a re-disposition:**
@@ -819,7 +814,7 @@ disposition). Its row:
 | Input | A CSS parent code $C$ (general Pauli stabilizer parents belong to the deferred extended-state layer §4) plus a free monomial-Clifford action $(G, \{c_g\})$: a finite group $G$ acting freely on the qubits/qudits by permutations composed with single-qudit Cliffords, with chosen orbit representatives |
 | State update | $\pi(S)$: identify stabilizer data under the group-equivariant quotient map $\pi$ sending each qudit $q = h r$ to representative $r$ conjugated by $c_h^{-1}$ (quotient, not the deck-invariant subspace) — the same restrict/identify update as `A-QUOTIENT` and the balanced product |
 | CSS-preserving instance | Pure qudit-permutation actions ($c_g = I$), or monomial-Clifford actions whose single-qudit Cliffords $c_g$ are **sector-preserving** (each $c_g$ maps pure-$X$ operators to pure-$X$ operators and pure-$Z$ operators to pure-$Z$ operators; on qubits, modulo phase this requires trivial sector exchange, i.e. $\{I, X, Y, Z\}$). **Applicability constraint:** any instance in which some $c_g$ swaps $X \leftrightarrow Z$ (Hadamard-type) or mixes $X$ and $Z$ (e.g. phase-type $X \mapsto Y$) is **not** CSS-preserving and is outside this specialization (checked by `machine/quotient_specialization.py`, the applicability check of the admitted production `quotient(e; α)` since 2026-11-27, and transcribed in `machine/consumer.json`) |
-| Duality-quotient instance routing | Sector-swapping Cliffords (Hadamard-type, e.g. the paper's five-qubit example) and sector-mixing Cliffords are **not** instances of this CSS-preserving row: a global CSS sector swap routes to `E-LOCAL-HADAMARD` (§2.12, $T = Q$), and any quotient leaving the ordinary-CSS model routes to the deferred general-stabilizer extended-state layer (§4, cf. `X-LOCAL-CLIFFORD` §4.4 / `X-SYMPLECTIC-HALVE` §4.3; refused for `v0.3.0` under) |
+| Duality-quotient instance routing | Sector-swapping Cliffords (Hadamard-type, e.g. the paper's five-qubit example) and sector-mixing Cliffords are **not** instances of this CSS-preserving row: a global CSS sector swap routes to `E-LOCAL-HADAMARD` (§2.12, $T = Q$), and any quotient leaving the ordinary-CSS model routes to the general-stabilizer layer (§4, cf. `X-LOCAL-CLIFFORD` §4.4 / `X-SYMPLECTIC-HALVE` §4.3), which admits no quotient: line `stdStab-1` has only the two symplectic moves |
 | Consistency condition | The action must be free: a nontrivial Clifford on a fixed point is inconsistent, and non-free actions violate quotient consistency |
 | Local Clifford equivalence | A different choice of orbit representatives changes $\pi$ by single-qudit Cliffords; the quotient is defined up to local Clifford equivalence (sector-preserving local equivalence within this specialization) |
 | Parameter theorem (conditional cell) | Transfer theorem (arXiv 2611.09538v1 §3.3): logical qudits, logical operators descending from the parent with new logicals counted by Tate cohomology, and conditional distance bounds from the parent's bounds. Recorded as a conditional cell in `JUDGMENT_LAYER.md` §2i |
@@ -1610,7 +1605,14 @@ inverse on a CSS parent that admits a fixed-point-free qubit involution $\pi$
 exchanging the two sector row spaces ($\pi(S_X) = S_Z$).
 
 Both the doubling input and the halving output live outside the ordinary-CSS
-state model, so neither transition can be a CSS-model rule. This is the global,
+state model, so neither transition can be a rule of line `stdCSS`. Both are
+admitted on line `stdStab-1` (2026-12-11), whose second sort is the signless
+stabilizer sort ([`STATE_MODEL.md`](STATE_MODEL.md) §7,
+[`VERSIONING.md`](VERSIONING.md) §4.3). On that line the kernel IDs `C-SKIP`,
+`C-DELETE-CHECK`, `C-ADD-CHECK` and `C-DIRECT-SUM` are also read on the
+stabilizer sort (admitted by the maintainer decision of 2026-12-11, recorded in the decision log;
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2,
+*Stabilizer-sort kernel rules*); no new taxonomy ID is minted for them. This is the global,
 structured version of the failure mode the disposition identified for
 `E-LOCAL-HADAMARD` (§2.12): sector-conjugating moves without a splitting
 condition leave the CSS model. The records are therefore deferred to the
@@ -1633,28 +1635,28 @@ effects Eq. 20), named 2026-09-29 in the non-CSS extension scoping note.
 
 | Field | Description |
 | --- | --- |
-| **Status** | Deferred extended-state operation |
+| **Status** | Admitted on line `stdStab-1` (2026-12-11); `contract-proved` (rung 6, maintainer decision of 2026-12-13, through `contract-stated`; restrictions in [`CLAIMS.md`](CLAIMS.md) and [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.101.2) |
 | **Input** | A general stabilizer code on $n$ qubits presented by a symplectic check matrix $H = (A \mid B)$ with $AB^{\mathsf T} + BA^{\mathsf T} = 0$ |
 | **Output** | A CSS code on $2n$ qubits with $H_X' = (A \mid B)$ and $H_Z' = (B \mid A)$ |
 | **Operation** | Duplicate each qubit; split each mixed check into its $X$-half (on one copy) and $Z$-half (on the other) |
 | **Conditions** | The input is a commuting stabilizer code ($AB^{\mathsf T} + BA^{\mathsf T} = 0$); the output is CSS by construction |
-| **Parameter effects** | $n' = 2n$, $k' = 2k$, $d \le d' \le 2d$ (candidate effects pending derivation at contract stage) |
-| **Primitive / derived** | Candidate primitive of the extended-state layer |
-| **Formalization status** | Named 2026-09-29 in the non-CSS extension scoping note; transition not specified |
+| **Parameter effects** | $n' = 2n$, $k' = 2k$, $d \le d_X', d_Z' \le 2d$ (`proved`, [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o) |
+| **Primitive / derived** | Primitive cross-sort command (stabilizer → CSS) of line `stdStab-1`, production `sdouble` ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10) |
+| **Formalization status** | Named 2026-09-29; card in [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2 (*Cross-sort rules*), hand derivations §4.83, re-discharge audit §4.101.2, Lean `StabilizerSort.lean` |
 | **Partial inverse** | `X-SYMPLECTIC-HALVE`; total on doubled outputs, which always admit the copy-swap involution |
 
 ### Record: `X-SYMPLECTIC-HALVE` (symplectic halving)
 
 | Field | Description |
 | --- | --- |
-| **Status** | Deferred extended-state operation |
+| **Status** | Admitted on line `stdStab-1` (2026-12-11); `contract-proved` (rung 6, maintainer decision of 2026-12-13, through `contract-stated`; restrictions in [`CLAIMS.md`](CLAIMS.md) and [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.101.2) |
 | **Input** | A CSS code on $2n$ qubits plus typed halving data: a fixed-point-free qubit involution $\pi$ with $\pi(S_X) = S_Z$ (a ZX duality of the parent) |
 | **Output** | A general stabilizer code on $n$ qubits with symplectic check matrix $H_{\mathrm{halved}} = (A \mid B)$, where $H_X = (A \mid B)$ and $H_Z = (B \mid A)$ under the pairing induced by $\pi$ |
 | **Operation** | Fold each $\pi$-pair of qubits to one qubit; a parent $X$-check's entries on the two members of a pair become the $X$- and $Z$-components of the corresponding folded check |
 | **Conditions** | $\pi$ is fixed-point-free and exchanges the sector row spaces; the folded checks commute because parent CSS orthogonality gives $AB^{\mathsf T} + BA^{\mathsf T} = 0$. Existence of such a $\pi$ is a decidable linear-algebra property of the presented CSS state (a candidate future judgment, `not yet defined`), but the output is not representable in the ordinary-CSS model |
-| **Parameter effects** | $n' = n_{\mathrm{in}}/2$, $k' = k_{\mathrm{in}}/2$, $\lceil d_{\mathrm{in}}/2 \rceil \le d' \le d_{\mathrm{in}}$; encoding rate preserved; supplied check weights never increase (candidate effects pending derivation at contract stage) |
-| **Primitive / derived** | Candidate primitive of the extended-state layer |
-| **Formalization status** | Named 2026-09-29 in the non-CSS extension scoping note; transition not specified |
+| **Parameter effects** | $n' = n_{\mathrm{in}}/2$, $k' = k_{\mathrm{in}}/2$, $\lceil d_{\mathrm{in}}/2 \rceil \le d' \le d_{\mathrm{in}}$, with $d_X = d_Z$ on every halving parent (`proved`, [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o); encoding rate preserved; supplied check weights never increase (hand only) |
+| **Primitive / derived** | Primitive cross-sort command (CSS → stabilizer) of line `stdStab-1`, production `shalve(π)` with $\pi$ an ordered list of pairs ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10) |
+| **Formalization status** | Named 2026-09-29; card in [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2 (*Cross-sort rules*), hand derivations §4.83, re-discharge audit §4.101.2, Lean `StabilizerSort.lean` and `SymplecticHalving.lean` (arbitrary halving data) |
 | **Partial inverse** | `X-SYMPLECTIC-DOUBLE` (applicable to every halved output) |
 
 ## 4.4 Local/block-Clifford conjugation and normalization
@@ -1715,7 +1717,7 @@ discharge of any obligation.
 | **Conditions** | The parent must be a Pauli stabilizer code (or commuting-projector code for the non-trivializing-cover case); the background class / cup polynomial and the (optional) trivializing cover must be typed; the dressed Gauss laws must define a code (commutation of the dressed checks) |
 | **Parameter effects** | Dressings have Clifford level at most one less than the degree of the twist; for cubic twists the code dimension is a count of solutions of quadratic equations in cup products (certifies the code is not a Pauli stabilizer code when the count is not a power of two); on tori and slabs the distance is linear in the size. General parameter formulas are constructor-specific and not yet stated |
 | **Primitive / derived** | Constructor (extended-state layer) |
-| **Formalization status** | Candidate record added 2026-11-09 from prior art (Hsin, arXiv 2611.09538v1; `PRIOR_ART.md`). No transition, no grammar production, no contract-index row beyond this record. Gate 6 admission of the extended-state layer precedes any promotion |
+| **Formalization status** | Candidate record added 2026-11-09 from prior art (Hsin, arXiv 2611.09538v1; `PRIOR_ART.md`). No transition, no grammar production, no contract-index row beyond this record. Split off the `stdStab-1` work on 2026-12-11 and tracked separately: its output is a state of neither sort of line `stdStab-1`, so admission needs a third sort |
 | **Partial inverse** | None stated; a cover/lift reconstruction would require retained background and cover data |
 
 **Why it is a candidate rather than an alias.** Under [`spec/TAXONOMY.md`](TAXONOMY.md) §3.8 a named family earns its own record with a distinct input type, state update, CSS-orthogonality proof, parameter theorem, or quotient/action/boundary mechanism. The dressed quotient has all five: input type (parent + background class / cup polynomial + trivializing cover), state update (dressed Gauss laws in place of the parent's checks, producing a non-CSS commuting-projector code), orthogonality proof (the dressed Gauss laws), parameter theorem (point count of cup-product solutions; Clifford-level bound), and a quotient mechanism distinct from the monomial quotient (entangling-circuit dressing rather than a monomial-Clifford action). It is not representable in $C = (Q, X, Z, \mathsf{pres}, \mathsf{used})$ and therefore cannot be a CSS-level move; it joins the extended-state layer alongside `X-SYMPLECTIC-DOUBLE`/`HALVE` and `X-LOCAL-CLIFFORD`. Its flat/monomial counterpart is the specialization of `A-QUOTIENT` recorded in `ROADMAP.md` (*Candidate specialization recorded from prior art*, 2026-11-09).
@@ -1775,7 +1777,7 @@ This record does not make gauging a calculus operation. The parent is CSS, but t
 | **Conditions** | The sufficient support conditions on extended stabilizers must hold. The receiver register $B$ must be typed as noiseless, and $C$ has no field for that |
 | **Parameter effects** | Constructor-specific; includes locality upper bounds and a Singleton-like bound for CSS-like EAQLRCs, with optimal families from $\ell$-intersection pairs of MDS codes and block parity-check matrices. Distance and rate depend on the classical inputs and the entanglement resource |
 | **Primitive / derived** | Candidate constructor of the extended-state layer |
-| **Formalization status** | Candidate record added 2026-11-26 from prior art (Li, Ling, Lu, Luo & Zhu, arXiv 2607.27091 (2026)), deferred 2026-11-26; **deferred to post-`v1.0.0` / `stdCSS-4`** by maintainer decision on 2026-12-02 (recorded in the decision log). No transition, no grammar production, no obligation. Admission waits on a decision about a subset-relative distance and locality property (a new assertion predicate, so a shape change under [`VERSIONING.md`](VERSIONING.md) §4.1) and a typed noiseless-register designation. It does not wait on the non-CSS extended-state layer refused under issue #545 |
+| **Formalization status** | Taxonomy-only. Candidate record added 2026-11-26 from prior art (Li, Ling, Lu, Luo & Zhu, arXiv 2607.27091 (2026)). No transition, no grammar production, no obligation. The subset-relative distance and locality properties (a shape change under [`VERSIONING.md`](VERSIONING.md) §4.1) and the typed noiseless-register designation that admission would need are **not pursued** by maintainer decision on 2026-12-09 (recorded in the decision log): nothing in the calculus produces such a state, and they have no use for code discovery |
 | **Partial inverse** | None stated |
 
 **Why it is a candidate rather than an alias.** Under §3.8 the family has a distinct input type (classical codes + entanglement resource, with the dual-containing condition dropped), a distinct state update (extended stabilizers rather than ordinary CSS checks), and distinct parameter theorems (locality bounds, Singleton-like bound). The extended rows themselves are a CSS state on $Q \sqcup B$. What $C=(Q,X,Z,\mathsf{pres},\mathsf{used})$ cannot carry is the designation of $B$ as noiseless and the distance and locality counted on $Q$ only, so the record is filed with the extended-state layer for data beyond $C$, not for a non-CSS state. It is not an instance of `L-NESTED-CSS` or `C-ADD-CHECK`.
@@ -1878,9 +1880,11 @@ Priced hypotheses are judgment inputs, never production arguments; see
 | `E-SPLIT` | `split(Q_A; R)` | — | $Q_A \subseteq Q$ (qubit block), $R$ (displayed cut-row identifiers) | derived | Both $Q_A$ and $R$ are selection data checked against the state ($Q_A \subseteq Q$, every $r \in R$ displayed, $R$ covering every crossing row); no lower-level object is supplied. The optional `split_block_intervals` pricing hypothesis is a judgment input (`JUDGMENT_LAYER.md` §2c), not a command argument. |
 | `C-SEQUENCE` | `m₁ ; m₂` | — | — | that of its steps | The arguments are those of $m_1$ and $m_2$, so the term is required when either step is. |
 
-**Not admitted.** `X-SYMPLECTIC-DOUBLE`, `X-SYMPLECTIC-HALVE`, `X-SUBSYSTEM`,
-and `X-GAUGE-FIX`, the remaining candidates of the signature record, have no
-production. Their typed-input status is therefore not yet defined. Their
+**Not admitted on line `stdCSS`.** `X-SYMPLECTIC-DOUBLE`, `X-SYMPLECTIC-HALVE`,
+`X-SUBSYSTEM`, and `X-GAUGE-FIX`, the remaining candidates of the signature
+record, have no `stdCSS` production. `X-SYMPLECTIC-DOUBLE` and
+`X-SYMPLECTIC-HALVE` have cross-sort productions on line `stdStab-1`
+(`sdouble`, `shalve(π)`, [`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10). Their typed-input status is therefore not yet defined. Their
 signatures are recorded in `CONSTRUCTOR_SIGNATURES.md`. `A-QUOTIENT` has a row
 above for its admitted CSS-preserving instances (`quotient(e; α)` and `coequalize(e; f, g)`); its general umbrella record is closed. `P-RELABEL` gained its row on 2026-11-27, when it became a command
 ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §2).
@@ -2224,15 +2228,15 @@ Each row records:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `C-SKIP` | `local` | Closed on every constructor family of the matrix (L1) and $G_U$ (GR1); `not yet defined` on decoupling | No ($w'=w$) | No ($r'=r$) | No ($d'=d$) | No ($d'_\sigma=d_\sigma$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2, §2d.5 |
 | `C-DELETE-CHECK` | `local` | Not closed on `HGP`, `lifted` (H2), $G_U$ (GR4); `open` on `balanced` (B); closed on universal families (U) | Yes ($w'\le w$, recomputed) | Yes ($r'\le r$, recomputed) | Yes (upper carries; lower resets to $0$ unpriced; exact $\min(d, w_{\mathrm{del}}, w_{\mathrm{exp}})$ conditional on supplied `w_del`, `w_exp`) | Yes (upper carries; lower resets to $0$ unpriced; conditional on supplied `w_del`, `w_exp`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2, §2a, §2d.5; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.19 |
-| `C-ADD-CHECK` | `local` | Not closed on `HGP`, `lifted` (H1), $G_U$ (GR6); `open` on `balanced` (B); closed on universal families (U) | Yes ($w'=\max(w,\mathrm{wt}(r))$) | Yes ($r'=\max(r,\mathrm{diam}_\lambda(r))$ ) | Yes (lower carries; strict improvement $d'\ge d+1$ conditional on exact old $d$ and exhaustive min-weight-class enumeration; extinction conditional on exact $d_A$ and trusted $d_B$) | Yes (lower carries; raising lower endpoint conditional on supplied $w_X, w_Z$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2, §2a, §2d.5; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.19 |
+| `C-ADD-CHECK` | `local` | Not closed on `HGP`, `lifted` (H1), $G_U$ (GR6); `open` on `balanced` (B); closed on universal families (U) | Yes ($w'=\max(w,\mathrm{wt}(r))$) | Yes ($r'=\max(r,\mathrm{diam}_\lambda(r))$ ) | Yes (lower carries; strict improvement $d'\ge d+1$ conditional on exact old $d$ and exhaustive min-weight-class enumeration; extinction conditional on exact $d_A$ and trusted $d_B$) | Yes (lower carries; a supplied $w_\sigma$ pins sector $\sigma$ to $[w_\sigma,w_\sigma]$, conditional) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2, §2a, §2d.5; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.19 |
 | `E-PEEL` | `local` | Not closed on `HGP`, `lifted`, `balanced` (H4) or universal families at boundary $n$ (U1, U2); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($r'\le r$, recomputed on $\lambda\vert_{Q\setminus\{q\}}$) | Yes (unpriced $d'\ge\min(d_\tau, d_{\bar\tau}-1)$; exact when supplied `w_avoid,τ(q)` and `w_expose,σ(q)`) | Yes (selected $d'_\tau\ge d_\tau$, exact under supplied `w_avoid,τ(q)`; opposite $d_\sigma-1\le d'_\sigma\le d_\sigma$, exact under supplied `w_expose,σ(q)`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.28 |
-| `E-PUNCTURE` | `local` | Not closed on `HGP`, `lifted`, `balanced` (H3) or universal families at boundary $n$ (U1, U2); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($r'\le r$, recomputed on $\lambda\vert_{Q\setminus\{q\}}$) | Yes (unpriced resets to $[0, +\infty)$, `unavailable`; under supplied hole-price minima, endpoint-by-endpoint minimum of the two sector intervals) | Yes (unpriced resets to $[0, +\infty)$, `unavailable`; exact $d'_\sigma=\min(w_{\mathrm{avoid},\sigma}(q), w_{\mathrm{hole},\sigma}(q))$ in sector $\sigma$ conditional on supplied `w_avoid,σ(q)` and `w_hole,σ(q)`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.29 |
+| `E-PUNCTURE` | `local` | Not closed on `HGP`, `lifted`, `balanced` (H3) or universal families at boundary $n$ (U1, U2); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($r'\le r$, recomputed on $\lambda\vert_{Q\setminus\{q\}}$) | Yes (unpriced: lower $0$, upper the least $U_\sigma$ with $L_\sigma\ge2$, else $+\infty$; exact value `unavailable`; under supplied hole-price minima, endpoint-by-endpoint minimum of the two sector intervals) | Yes (unpriced: lower $0$, upper $U_\sigma$ when $L_\sigma\ge2$, else $+\infty$; exact value `unavailable`; exact $d'_\sigma=\min(w_{\mathrm{avoid},\sigma}(q), w_{\mathrm{hole},\sigma}(q))$ in sector $\sigma$ conditional on supplied `w_avoid,σ(q)` and `w_hole,σ(q)`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.29 |
 | `E-EXTEND` | `local` | Not closed on `HGP`, `lifted` (H1); `open` on `balanced` (B); closed on universal families (U); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($\Delta=\emptyset$: $r'\ge r$; $\Delta\neq\emptyset$: needs supplied honest $\lambda'$ with $r'\ge r$) | Yes ($\Delta=\emptyset$: lower carries; $\Delta\neq\emptyset$: resets to $[0,+\infty)$ unless sourced loss $\ell_\tau$ supplied) | Yes ($\Delta=\emptyset$: lower carries; $\Delta\neq\emptyset$: $\max(0, L_\tau - \ell_\tau)$ conditional on supplied sourced loss $\ell_\tau$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.30 |
 | `C-DIRECT-SUM` | `global` | Cannot cross universal families (U); closed on `HGP` only when summands share a factor matrix (H6), otherwise `open` (may cross `HGP`, `lifted`, `balanced`); closed on $G_U$ when $U$ is supported on one summand | Yes ($w=\max(w_A, w_B)$) | Yes ($r=\max(r_A, r_B)$, conditional on supplied honest merged layout) | Yes ($d=\min(d^A, d^B)$) | Yes ($d_\sigma=\min(d_\sigma^A, d_\sigma^B)$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2, §2d.5 |
 | `C-SEQUENCE` | `global` | Can cross families whenever any step in the sequence can (matrix: closure follows from each step) | Yes (by composition of steps) | Yes (by composition of steps) | Yes (single-polarity chains and interval transport carry by composition) | Yes (single-polarity chains and interval transport carry by composition) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2, §2d.5, §5; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.11 |
 | `P-RELABEL` | `global` | Cannot cross the 7 constructor families (L1); can cross $G_U$ for fixed $U$ (GR3) unless $U$ is relabeled with the state | No ($w'=w$) | No under $\lambda\circ\sigma^{-1}$; recomputed under any other layout | No ($d'=d$) | No ($d'_\sigma=d_\sigma$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2n; [`Relabel.lean`](../lean/CodeCalculus/Relabel.lean) |
 | `P-REBASE` | `global` | Cannot cross the 7 constructor families (L1) or $G_U$ (GR1) | Yes ($w'$ recomputed; can increase or decrease) | Yes ($r'$ recomputed; can increase or decrease) | No ($d'=d$) | No ($d'_\sigma=d_\sigma$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2d.5, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.26 |
-| `E-GRAFT` | `global` | Cannot cross universal families (U); `open` on `HGP`, `lifted`, `balanced` (may cross); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($r'$ recomputed, $r'\le 2r$ on $\lambda\vert_{Q\setminus\{q\}}$) | Yes (sector-wise only; no scalar monotonicity) | Yes (non-spliced $d'_\sigma=\min(d_\sigma, w_{\mathrm{expose},\sigma})$ conditional on supplied `w_expose,σ` and coverage guard; spliced lower carries, upper $+\infty$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.12, §4.13 |
+| `E-GRAFT` | `global` | Cannot cross universal families (U); `open` on `HGP`, `lifted`, `balanced` (may cross); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($r'$ recomputed, $r'\le 2r$ on $\lambda\vert_{Q\setminus\{q\}}$) | Yes (sector-wise only; no scalar monotonicity; lower endpoint at least $2$) | Yes (non-spliced $d'_\sigma=\min(d_\sigma, w_{\mathrm{expose},\sigma})$ conditional on supplied `w_expose,σ` and coverage guard, unpriced $d'_\sigma\ge d_\sigma-1$; spliced lower carries, upper $+\infty$; every lower endpoint at least $2$) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.12, §4.13 |
 | `E-GLUE` | `global` | Can cross `HGP`, `lifted` (H5); `open` on `balanced` (B); cannot cross universal families (U); `not yet defined` on $G_U$ (GR5) | Yes ($w'$ recomputed) | Yes ($r\ge\max(r_A, r_B)$, conditional on supplied honest merged layout) | Yes (follows sector minima) | Yes ($d_Z \ge \min(d_A, d_B)$ unconditionally by [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.31 / `glue_theorem4_lower_bound`; $d_Z=\min(d_A, d_B)$ conditional on `AdmissibleSeam` / seam certificate) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2d.5, §2e, §2f; [`GlueExtraction.lean`](../lean/CodeCalculus/GlueExtraction.lean) |
 | `E-SPLIT` | `global` | Can cross `HGP`, `lifted` (H2), $G_U$ (GR4); `open` on `balanced` (B); cannot cross universal families (U) | Yes ($w'\le w$, recomputed) | Yes ($r'\le r$, recomputed) | Yes (upper carries, lower resets to $0$ unpriced; priced conditional on supplied `split_block_intervals`) | Yes (upper carries, lower resets to $0$ unpriced; $[\min(L_A,L_B),\min(U_A,U_B,U_\sigma)]$ conditional on supplied `split_block_intervals`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a, §2d.5, §2f; [`SplitCommand.lean`](../lean/CodeCalculus/SplitCommand.lean) |
 | `E-LOCAL-HADAMARD` | `global` | For $T=Q$: cannot cross `HGP` (H7), `lifted` (H8), universal families (U); `open` on `balanced`; can cross $G_U$ (GR2). Split-subset: `not yet defined` | $T=Q$: No ($w'=w$); split-subset: Yes ($w'\le w$) | $T=Q$: No ($r'=r$); split-subset: Yes ($r'\le r$) | No ($d'=d$) | Yes ($T=Q$: swaps $d'_X=d_Z, d'_Z=d_X$; split-subset: $d'_\sigma\ge d$ from split decomposition) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2d.5, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.27 |
@@ -2261,6 +2265,8 @@ Each row records:
 | `L-BOOTSTRAP` | `global` | Constructor (no parent; no matrix row) | Computed over constructed display | Computed when honest layout supplied | Starts $[0,+\infty)$; only from supplied sourced bound or validated witness | Starts $[0,+\infty)$; only from supplied sourced bound or validated witness | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2d.5, §2g |
 | `L-SHEAF` | `global` | Defines universal family $F_{\mathrm{sheaf}}=\mathrm{CSS}_{\ge 0}$ (does not cross out of it) | Computed over constructed display | Computed when honest layout supplied | Starts $[0,+\infty)$; only from supplied sourced bound or validated witness | Starts $[0,+\infty)$; only from supplied sourced bound or validated witness | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2d.5, §2g |
 | `L-CLIFFORD-IMAGE` | `global` | Constructor from stabilizer code (no matrix row; output in universal families by $n$) | Computed over constructed display | Computed when honest layout supplied | Starts $[0,+\infty)$; only from supplied sourced bound or validated witness | Starts $[0,+\infty)$; only from supplied sourced bound or validated witness | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2d.5, §2g |
+| `X-SYMPLECTIC-DOUBLE` | `global` | Cross-sort command of line `stdStab-1` (stabilizer → CSS; no matrix row) | Yes ($w \le w' \le 2w$; both in Lean) | No (radius not defined on the stabilizer sort; not carried) | Yes ($[L, 2U]$ from the Pauli-distance interval) | Yes ($[L, 2U]$ on both sector intervals) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 |
+| `X-SYMPLECTIC-HALVE` | `global` | Cross-sort command of line `stdStab-1` (CSS → stabilizer; no matrix row) | Yes ($w' \le w_X$, Lean) | No (radius not defined on the stabilizer sort; not carried) | Yes (meets the three parent intervals, then $[\lceil L/2 \rceil, U]$) | No sector interval on the child (sector distances are not properties of the stabilizer sort) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 |
 
 ## Completeness feasibility decision (Gate 7)
 
@@ -2391,9 +2397,9 @@ under a move may still contain a path that uses it.
 
 | Family | Statement | Status |
 | --- | --- | --- |
-| HGP (`L-HGP`) | transition complete for the elementary fragment | `false` (2026-11-29): [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.59, Proposition 6. The value of $\mathrm{hgp}([1],[1])$ has no member neighbour, so it is joined to no other member (hand derivation; mechanized as `hgp_not_elementary_transition_complete`, `lean/CodeCalculus/HgpNonReachability.lean`, 2026-12-02, with membership stated in Lean as `HgpMember`). The restricted statements, for members with $k \ge 1$, for members with at least $n_0$ qubits, and for both, are `false` (2026-12-02): §4.59, Corollary 2. A check-free member is joined inside the family to check-free members only (Lemma 3, hand-derived; Proposition 7, mechanized as `not_joined_of_rowless`) |
+| HGP (`L-HGP`) | transition complete for the elementary fragment | `false` (2026-11-29): [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.59, Proposition 6. The value of $\mathrm{hgp}([1],[1])$ has no member neighbour, so it is joined to no other member (hand derivation; mechanized as `hgp_not_elementary_transition_complete`, `lean/CodeCalculus/HgpNonReachability.lean`, 2026-12-02, with membership stated in Lean as `HgpMember`). The restricted statements, for members with $k \ge 1$, for members with at least $n_0$ qubits, and for both, are `false` (2026-12-02): §4.59, Corollary 2. A check-free member is joined inside the family to check-free members only (Lemma 3, mechanized for `L-HGP` as `hgpMember_sectorsTogether`, `lean/CodeCalculus/HgpSectorsTogether.lean`, 2026-12-11; Proposition 7, mechanized as `not_joined_of_rowless`, and the two together as `hgp_rowless_not_joined`; Corollary 2 itself is hand-derived) |
 | lifted (`L-LIFTED`) | the same | `false` (2026-12-02): §4.59, Corollary 2, by the same argument, which also refutes the restrictions to $k \ge 1$ and to at least $n_0$ qubits (Lemma 3 hand-derived, with the subgroup form of §4.49 included; Proposition 7 mechanized) |
-| balanced (`L-BALANCED`) | the same | `open`; `E-PUNCTURE` not closed (H3), the kernel cells `open` (B). Neither refutation of the HGP statement transfers: a balanced member can display one sector only, and the value of $\mathrm{hgp}([1],[1])$ has a balanced neighbour (§4.59, *The balanced family*). The bounded enumeration cited there is evidence, not a proof or a refutation |
+| balanced (`L-BALANCED`) | the same | `open`; `E-PUNCTURE` not closed (H3), the kernel cells `open` (B). Neither refutation of the HGP statement transfers: a balanced member can display one sector only, and the value of $\mathrm{hgp}([1],[1])$ has a balanced neighbour (§4.59, *The balanced family*). The bounded enumeration cited there is evidence, not a proof or a refutation. The restricted statement for the members on at least two qubits with no $Z$-row and an $X$ row space of dimension at most $n-1$ is `proved` under the H-4 capacity bound (2026-12-10): every such state is a member, and they are joined inside that class ([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.67, Proposition 10 and Corollary 3, hand derivation; the path half mechanized as `xOnly_transition_inside`, `lean/CodeCalculus/XOnlyPaths.lean`, the membership half not). The restricted statement for the members whose $Z$ row space has dimension at most $1$, which include every member on two qubits, is `proved` under the H-4 capacity bound (2026-12-11, §4.75, Corollary 5, hand derivation). Membership on two qubits is decided: the full $X$ code and the three codes with a $Z$-row and no $X$-row are not members (§4.75, Proposition 11). A member with no $X$-row has a $Z$ row space with even overlap with both parts of a partition of its qubits (Proposition 12), so the family is not closed under exchanging the sectors (Corollary 4). No criterion is derived for members with $\dim Z \ge 2$. The statement is reduced to a property of single members (2026-12-11, [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.80, Lemma 5, hand derivation): the members that reach, by deletions through members, a member with $\dim Z \le 1$ are joined to one another inside the family under the H-4 capacity bound, so the family is transition complete if every member does. Every member on at most three qubits does (§4.80, Proposition 14, hand argument over the recorded inputs of §4.75), so any two of them are joined inside the family (§4.80, Corollary 6), `proved` under the H-4 capacity bound; every member on four qubits does as well, for every display (2026-12-11, kernel-checked as `balanced_descent_four_qubits` with the certificates `certs4_realized`, `lean/CodeCalculus/BalancedDescent.lean`, by `decide`, taking Proposition 12 and the count of subspaces of $\mathbb{F}_2^4$ as given; replayed in the consumer by `machine/experiments/balanced_descent_checks.py`), so the pairwise statement for members on at most four qubits is `proved` under the H-4 capacity bound. No member has an $X$ or a $Z$ row space equal to all of $\mathbb{F}_2^Q$ (2026-12-11, [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.89, Proposition 15, hand derivation), so the full $X$ code is not a member on any number of qubits, and with the recorded inputs membership on at most four qubits is decided (§4.89, Corollary 7): a code is a member exactly when its $X$ row space is nonzero and proper, or zero with a $Z$ row space that satisfies the condition of §4.75, Proposition 12. Whether every such code on five or more qubits is a member, which would settle the statement, is not decided. §4.80, Lemma 5, is mechanized for an arbitrary family, with the transition completeness of the subfamily and the dependence of membership on the namespace and displayed rows only as hypotheses (`descent_transition_inside`, `lean/CodeCalculus/DescentReduction.lean`); for $F_{\le 1}$ the first hypothesis is §4.75, Corollary 5, stated in the strong form that hypothesis needs (an endpoint with the same displayed rows as a set, at most $\rho(C_2)$ mints). The reduction needs one deletion per member and display that stays in the family (2026-12-12, [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.97, Lemma 6, mechanized as `descends_of_delete_step` and `transition_inside_of_delete_step`, `DescentReduction.lean`), which sufficiency on $n$ qubits gives for the members on $n$ qubits (Corollary 8). Every member on five qubits descends, for every display, and $246$ of the $248$ codes on five qubits that Propositions 12 and 15 allow are members; two are not decided (§4.97, Proposition 17, a finite check over recorded inputs replayed in the consumer by `machine/experiments/balanced_five_qubit_checks.py`, not kernel-checked), so the pairwise statement for members on at most five qubits is `empirical`, pending a Lean kernel replay of that check (Corollary 9; it stays `proved` under the H-4 capacity bound for members on at most four qubits). A uniform construction over $\mathbb{Z}_2$ reaches members with a $Z$ row space of any dimension on any number of qubits (§4.97, Proposition 16, hand derivation); no construction reaching every allowed code is derived, and sufficiency on five qubits for the two codes and on six or more qubits stays `open` |
 | nested CSS (`L-NESTED-CSS`), Tanner (`L-TANNER`), tile (`L-TILE`) | the same | `proved` under the H-4 capacity bound: each family is $\mathrm{CSS}_{\ge 1}$ by derivation (U), and [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.59, Proposition 5, keeps the elementary path inside $\mathrm{CSS}_{\ge c}$ (hand derivation, 2026-11-28; the proposition is mechanized as `elementary_transition_inside_ge`, 2026-12-02, and the identification of the family with $\mathrm{CSS}_{\ge 1}$ is not) |
 | mapping cone (`L-MAPPING-CONE`), sheaf (`L-SHEAF`) | the same | `proved` under the H-4 capacity bound, by the same proposition with the threshold derivation (U) gives for the family |
 | concatenated (`A-CONCAT`), product (`A-PRODUCT`) | the same | `proved` under the H-4 capacity bound (2026-12-02): with the families as defined above, §4.59, Proposition 8, gives $F_{\text{A-PRODUCT}} = \mathrm{CSS}_{\ge 0}$ and $F_{\text{A-CONCAT}} = \mathrm{CSS}_{\ge 1}$ or $\mathrm{CSS}_{\ge 0}$, and Proposition 5 applies (hand derivation; the identification with $\mathrm{CSS}_{\ge c}$ is not mechanized) |
@@ -2409,7 +2415,8 @@ they are settled. For HGP the statement is refuted by Proposition 6 of
 classes and for lifted codes by Corollary 2, which separates the check-free
 members from the members that display rows. For doubled codes it is refuted
 by the parity of the number of qubits. For balanced codes neither a proof nor
-a refutation is recorded.
+a refutation of the full statement is recorded; §4.67 proves it for the
+proper $X$-only members.
 
 # 5. Operation dependencies
 
@@ -2470,7 +2477,7 @@ The two branches should not be silently identified. A lower-level constructor ma
 | HGP, lifted, balanced, group-algebra, Tanner, tile constructors | Later lower-level constructor layer |
 | Gauge fixing and subsystem operations | Deferred state-model extension |
 | Local/block-Clifford conjugation | Deferred extended-state presentation operation, named 2026-10-23 (§4.4); anchored on the challenge's `provenance.clifford_relabel_of` schema field; the CSS-preserving instance is the per-qubit sector swap, §2.12; transition not specified |
-| Symplectic halving/doubling (CSS ↔ general stabilizer) | Deferred extended-state pair, named 2026-09-29 (§4.3); distinct from `A-DOUBLE`; factorization question open |
+| Symplectic halving/doubling (CSS ↔ general stabilizer) | Extended-state pair, named 2026-09-29 (§4.3); admitted 2026-12-11 on line `stdStab-1`, at `contract-proved` since 2026-12-13; distinct from `A-DOUBLE`; factorization question open |
 
 The initial calculus does not need to implement every taxonomy entry. Its first success condition is that the distinction between these layers is precise and that each future operation has a well-defined place, input type, and proof obligation.
 

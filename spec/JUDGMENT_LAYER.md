@@ -52,9 +52,9 @@ in brackets.
 | $w$ (max stabilizer weight) | carries, $w'=w$ `[proved]` | carries, $w=\max(w_A,w_B)$ `[proved]` | carries, $w'=\max\{\mathrm{wt}(r):r\in\mathit{rows}'\}$ `[proved]` (exact; $\le w$) | carries, $w'=\max(w,\mathrm{wt}(r))$ `[proved]` | carries `[proved]` | derived transfer + monotonicity (§7.2.1–2); monotone (§9.4) |
 | Tanner connectivity (displayed rows) | carries, unchanged `[proved]` (§4.22) | always decreases: the direct sum is a disjoint union, so the graph is disconnected; the child certifies a disconnected code, which is why the challenge's `tanner_connected` hard gate rejects it `[proved]` (§4.22) | can decrease: a deleted check may be a cut vertex `[proved]` (§4.22) | cannot decrease: a new check adds a node and edges `[proved]` (§4.22) | carries by composition `[proved]` (§4.22) | monotonicity (§7.2.2); monotone (§9.4); §4.22 |
 | $r$ (interaction radius, relative to a layout) | carries, $r'=r$ `[proved]` | carries, $r=\max(r_A,r_B)$ `[proved]` (conditional on an honest merged layout; §2d.3) | carries, $r'=\max\{\mathrm{diam}_\lambda(s):s\in\mathit{rows}'\}$ `[proved]` (exact; $\le r$) | carries, $r'=\max(r,\mathrm{diam}_\lambda(r_{\rm new}))$ `[proved]` | carries by composition `[proved]` | derived transfer + monotonicity (§7.2.1–2); monotone (§9.4); §2d; one layout cell per transition in §2d.5 |
-| $d_X$ | carries, $d_X'=d_X$ `[proved]` | carries, $d_X=\min(d_X^A,d_X^B)$ `[proved]` | carries **as a bound only**: $d_X'\le d_X$ `[proved]`; exact value **`unavailable`** unpriced, **`conditional`** on the matching sector deletion price (§2a) | lower bound `[proved]`; exact value `open` | single-polarity chains and interval transport carry by composition `[proved]` (§4.11, §4.13, §8.5; conditional on step prices); mixed opposite-polarity exact-quantity chains `open` | atomic opaque (§7.1, opacity `distance`); transformers (§8.3) + soundness (§8.4); precision (§8.2); refinement (§9.1); §4.13; §7.3 (C-SEQUENCE: composition on single-polarity chains only) |
-| $d_Z$ | carries, $d_Z'=d_Z$ `[proved]` | carries, $d_Z=\min(d_Z^A,d_Z^B)$ `[proved]` | carries as a bound only: $d_Z'\le d_Z$ `[proved]`; exact value **`unavailable`** unpriced, **`conditional`** on the matching sector deletion price (§2a) | as $d_X$ | single-polarity chains and interval transport carry by composition `[proved]` (§4.11, §4.13, §8.5; conditional on step prices); mixed opposite-polarity exact-quantity chains `open` | atomic opaque (§7.1, opacity `distance`); transformers (§8.3) + soundness (§8.4); precision (§8.2); refinement (§9.1); §4.13; §7.3 (C-SEQUENCE: composition on single-polarity chains only) |
-| $d$ | carries, $d'=d$ `[proved]` | carries, $d=\min(d^A,d^B)$ `[proved]` | carries **as a bound only**: $d'\le d$ `[proved]`; exact value **`unavailable`** unless $w_{\mathrm{del}},w_{\mathrm{exp}}$ are supplied, in which case $d'=\min(d,w_{\mathrm{del}},w_{\mathrm{exp}})$ `[conditional]` | lower bound `[proved]`; exact value `open`; strict improvement `[conditional]` | single-polarity chains and interval transport carry by composition `[proved]` (§4.11, §4.13, §8.5; conditional on step prices); mixed opposite-polarity exact-quantity chains `open` | derived from the two atoms by `min` (§7.1); reduced product (§8.8); precision (§8.2); refinement (§9.1); §4.13/§4.19; §7.3 (C-SEQUENCE: composition on single-polarity chains only) |
+| $d_X$ | carries, $d_X'=d_X$ `[proved]` | carries, $d_X=\min(d_X^A,d_X^B)$ `[proved]` | carries **as a bound only**: $d_X'\le d_X$ `[proved]`; exact value **`unavailable`** unpriced, **`conditional`** on the matching sector deletion price (§2a) | lower bound `[proved]`; exact value **`unavailable`**: the parent intervals do not determine it (witness pair, `OPERATIONAL_SEMANTICS.md` §4.63) | single-polarity chains and interval transport carry by composition `[proved]` (§4.11, §4.13, §8.5; conditional on step prices); mixed opposite-polarity exact-quantity chains: shape-only composite `false`, `not derivable` in L3 (`OPERATIONAL_SEMANTICS.md` §4.65) | atomic opaque (§7.1, opacity `distance`); transformers (§8.3) + soundness (§8.4); precision (§8.2); refinement (§9.1); §4.13; §7.3 (C-SEQUENCE: composition on single-polarity chains only) |
+| $d_Z$ | carries, $d_Z'=d_Z$ `[proved]` | carries, $d_Z=\min(d_Z^A,d_Z^B)$ `[proved]` | carries as a bound only: $d_Z'\le d_Z$ `[proved]`; exact value **`unavailable`** unpriced, **`conditional`** on the matching sector deletion price (§2a) | as $d_X$ | single-polarity chains and interval transport carry by composition `[proved]` (§4.11, §4.13, §8.5; conditional on step prices); mixed opposite-polarity exact-quantity chains: shape-only composite `false`, `not derivable` in L3 (`OPERATIONAL_SEMANTICS.md` §4.65) | atomic opaque (§7.1, opacity `distance`); transformers (§8.3) + soundness (§8.4); precision (§8.2); refinement (§9.1); §4.13; §7.3 (C-SEQUENCE: composition on single-polarity chains only) |
+| $d$ | carries, $d'=d$ `[proved]` | carries, $d=\min(d^A,d^B)$ `[proved]` | carries **as a bound only**: $d'\le d$ `[proved]`; exact value **`unavailable`** unless $w_{\mathrm{del}},w_{\mathrm{exp}}$ are supplied, in which case $d'=\min(d,w_{\mathrm{del}},w_{\mathrm{exp}})$ `[conditional]` | lower bound `[proved]`; exact value **`unavailable`**: the parent intervals do not determine it (witness pair, `OPERATIONAL_SEMANTICS.md` §4.63); strict improvement `[conditional]` | single-polarity chains and interval transport carry by composition `[proved]` (§4.11, §4.13, §8.5; conditional on step prices); mixed opposite-polarity exact-quantity chains: shape-only composite `false`, `not derivable` in L3 (`OPERATIONAL_SEMANTICS.md` §4.65) | derived from the two atoms by `min` (§7.1); reduced product (§8.8); precision (§8.2); refinement (§9.1); §4.13/§4.19; §7.3 (C-SEQUENCE: composition on single-polarity chains only) |
 | $\mathsf{preserves}_U$ (codespace preservation of a commuting Pauli-rotation gate $U$, CSS display; §2h) | carries `[proved]` (§4.37) | carries when $U$ is supported on one summand `[proved]` (§4.37) | does not carry `[false]` (counterexample §4.37; the child's own Lemma 7 test over its remaining rows decides it at every rational angle; at $\pi/4$ this is Lemma 3) | adding row $s$: carries iff $\Phi_{J(s)}(l)\in\pi\mathbb{Z}$ for every sign pattern $l\in\Lambda(\mathcal{S}(C'),J(s))$ `[proved]` (Corollary 7.1, one test at $s$, decided for rational angles $\theta_j\in\pi\mathbb{Q}$ by at most $2^{\lvert J(s)\rvert}$ sign patterns and membership tests, polynomial in the display for a fixed number of generators; `not yet defined` as a decision for other angles); in particular at every angle when every generator commutes with $s$, and at all angles $\pi/4$ iff $V_s\in\mathcal{S}(C')$ (§4.37) | carries by composition of the step cells `[proved]` (§4.37) | predicate preservation + frame (§7.2.3–4); carrier `span` (§7.1); §2h, §4.37 |
 | $\mathsf{preserves}_U(\cdot\mid F)$ (frame-sector preservation; §2h Row C) | carries `[proved]` | carries when $U$ is supported on one summand, frame $F_1\oplus F_2$ `[proved]` | does not carry `[false]` (counterexample §4.37) | when the transported frame $F'$ is consistent and $\mathcal{S}_F(C)\subseteq\mathcal{S}_{F'}(C')$: carries iff $\Phi_{J(s)}(l)\in\pi\mathbb{Z}$ for every $l\in\Lambda(\mathcal{S}_{F'}(C'),J(s))$, the source's eigenvalue condition when $F'$ resolves $J(s)$ `[proved]` (decided for rational angles $\theta_j\in\pi\mathbb{Q}$ by at most $2^{\lvert J(s)\rvert}$ sign patterns and membership tests, polynomial in the display for a fixed number of generators; `not yet defined` as a decision for other angles); when $F'$ is consistent and the inclusion fails: does not carry `[false]`; when $F'$ is not consistent on $C'$: `not yet defined` (the predicate is not stated at the child) (§4.37) | carries by composition `[proved]` | predicate preservation (restriction to a sub-sector) + frame + composition (§7.2.3–4); carrier `span`, frame parameter (§7.1); §2h, §4.37 |
 | $\mathsf{phase}_U(\cdot\mid F)$ (logical action on a frame sector; §2h Row D) | carries `[proved]` | carries, same scalar, when $U$ is supported on one summand `[proved]` | does not carry `[false]` (counterexample §4.37) | when $F'$ is consistent and the inclusion of the row above holds: carries, same scalar `[proved]`; when $F'$ is consistent and the inclusion fails: does not carry `[false]`; when $F'$ is not consistent on $C'$: `not yet defined` (§4.37) | carries by composition `[proved]` | as the row above |
@@ -125,20 +125,17 @@ code.
 five MVP primitives. Presentation equivalence $\approx$ — transport of qubits,
 displayed rows, identifiers, and sector labels along a relabeling
 ([`TAXONOMY.md`](TAXONOMY.md) §1.4) — is performed by no primitive, so it takes
-no column. `P-REBASE` is neither an MVP command nor a quotient, so the
-presentations it relates are **not identified by any equivalence the calculus
-states**, and a property judgment here is offered *per operation*, never *per
-class of presentations*. Reading a distance bound across a rebasing is
-therefore `not yet defined` — the same status, and for the same reason, as
-`OBL-REBASE-GENERATION`: no grammar production, so no cases to range over. **The
-absence of such a row is a position, not an oversight.** An equivalence-class axis
-is a Gate 6 decision, out of scope under the stopping point
-([`GATES.md`](GATES.md) §11).
-
-*(Clarification, 2026-10-13. This states positions already of record in
-[`TAXONOMY.md`](TAXONOMY.md) §1.4, [`GATES.md`](GATES.md) §11, and
-`OBL-REBASE-GENERATION`. It takes no new position, changes no cell, mints no
-identifier, and asserts nothing a cited artifact does not already assert.)*
+no column. `P-REBASE` is an admitted command, `rebase(τ; M)` (§2f), but it is
+neither one of the five primitives nor a quotient, so the presentations it
+relates are **not identified by any equivalence the calculus states**, and a
+property judgment here is offered *per operation*, never *per class of
+presentations*. A distance bound is carried across one evaluated `rebase` step
+by that command's own cells: every span-expressible endpoint carries unchanged
+(§2b, §2f; [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.26,
+§4.32). Reading a distance bound off a *class* of presentations related by some
+rebasing, with no evaluated step relating them, is `not yet defined`. **The
+absence of an equivalence-class column is a position, not an oversight:** the
+calculus admits no equivalence-class axis.
 
 **Qualification (2026-11-27).** Presentation equivalence is now performed by a
 command, `P-RELABEL` (§2n), though still by none of the five primitives. The
@@ -156,16 +153,16 @@ consumer supplies the stated hypothesis; otherwise the corresponding cell is
 
 | Move | Property | Carries when hypothesis supplied | Hypothesis (consumer-supplied) | Source |
 | --- | --- | --- | --- | --- |
-| `E-GRAFT` | $d$ | sector-wise: $d'_\sigma=\min(d_\sigma,w_{\mathrm{expose},\sigma})$ for the non-spliced sector; the spliced sector carries its lower endpoint and drops its upper; the scalar form $d'=\min(d,w_{\mathrm{expose},\bar\tau})$ is false for this transition (see §4.13) | exposure minimum in the non-spliced sector and the structural coverage condition | Theorem 28.2, *code-deformation* §9.5; claim remains conditional on the consumer-supplied hypothesis; derivation at `OPERATIONAL_SEMANTICS.md` §4.13 |
+| `E-GRAFT` | $d$ | sector-wise: $d'_\sigma=\min(d_\sigma,w_{\mathrm{expose},\sigma})$ for the non-spliced sector; the spliced sector carries its lower endpoint and drops its upper; every lower endpoint is at least the graft floor $2$ (§2b); the scalar form $d'=\min(d,w_{\mathrm{expose},\bar\tau})$ is false for this transition (see §4.13) | exposure minimum in the non-spliced sector and the structural coverage condition | Theorem 28.2, *code-deformation* §9.5; claim remains conditional on the consumer-supplied hypothesis; derivation at `OPERATIONAL_SEMANTICS.md` §4.13 |
 | `C-DELETE-CHECK` (priced) | $d$, $d_X$, $d_Z$ | sector-wise: deleted sector $\tau$: $d'_\tau=\min(d_\tau,w_{\mathrm{del}})$; opposite sector $\bar\tau$: $d'_{\bar\tau}=\min(d_{\bar\tau},w_{\mathrm{exp}})$; full distance $d'=\min(d,w_{\mathrm{del}},w_{\mathrm{exp}})$ | $w_{\mathrm{del}}$ minimum over the promoted $\tau$-stabilizers and $w_{\mathrm{exp}}$ minimum over the exposed $\bar\tau$-normalizers | Theorem 12.1 (manuscript Theorem 7), *code-deformation* §4.1; sector split derived at `OPERATIONAL_SEMANTICS.md` §4.19 (2026-11-18); claim remains conditional on the consumer-supplied hypothesis |
 | `C-ADD-CHECK` (strict improvement) | $d$ | $d'\ge d+1$ | exact old $d$ and exhaustive minimum-weight-class enumeration, all killed | Proposition 18.3, *code-deformation* §5.2; derivation reproduced at `OPERATIONAL_SEMANTICS.md` §4.19; claim remains conditional on the consumer-supplied hypothesis |
-| `C-ADD-CHECK` (sector-aware gauging) | $d_X$, $d_Z$ | the supplied sector's lower endpoint is raised to $w_\sigma$ (never below the carried bound); the unpriced sector keeps its carried lower bound; when both $w_X,w_Z$ are supplied the full-distance lower endpoint may be raised to their minimum ($d=\min(d_X,d_Z)$) | sector minima $w_X,w_Z$ over the surviving logical classes and an evidence reference | Lemma 18.5, *code-deformation* §5.2; claim remains conditional on the consumer-supplied hypothesis |
+| `C-ADD-CHECK` (sector-aware gauging) | $d_X$, $d_Z$, $d$ | exact in each supplied sector: $d'_\sigma=w_\sigma$, and the interval becomes $[w_\sigma,w_\sigma]$; the unpriced sector keeps its carried lower bound and rebuilds its upper endpoint from child-valid witnesses; full distance: lower endpoint the minimum of the two sector lower endpoints, upper endpoint at most the least supplied $w_\sigma$ (the sector-aware pin, admitted 2026-12-11) | sector minima $w_X,w_Z$ over the surviving logical classes and an evidence reference; a $w_\sigma$ below the carried lower bound $L_\sigma$ contradicts $d'_\sigma\ge d_\sigma$ and is refused | Lemma 18.5, *code-deformation* §5.2; pin and attainment `OPERATIONAL_SEMANTICS.md` §4.68, Proposition 19 and T4, admitted 2026-12-11 (§4.84); claim remains conditional on the consumer-supplied hypothesis |
 | `C-ADD-CHECK` (direct-sum extinction) | $d$ | $d'=d_B$ (exact) when $d_B>d_A$ | exact old $d$ ($=d_A$), the trusted factor distance $d_B$ with an evidence reference, and the computed structural side — a two-block disjoint union, the added check inside one block, $k$ of the block containing the added check equal to zero, $k$ of the surviving block at least one, and no carried sector bound exceeding $d_B$ | Proposition 18.6 + Corollary 18.7, *code-deformation* §5.2; **stack family only**: the cell is stated for stack parents, and no family other than the source's stack/direct-sum family is licensed; claim remains conditional on the trusted $d_B$; general $k'>0$ remains open and is not claimed solved |
 | `E-PEEL` at $q$ in sector $\tau$ (opposite sector $\sigma$) | $d_\sigma$ | exact: $d'_\sigma=\min(d_\sigma,w_{\mathrm{expose},\sigma}(q))$; the interval $[L_\sigma,U_\sigma]$ moves to $[\min(L_\sigma,p),\min(U_\sigma,p)]$, as for the graft | the exposure price $w_{\mathrm{expose},\sigma}(q)=\min\{|u|-1:u\text{ a parent }\sigma\text{-logical with }u_q=1\}$ (§2c), bound to the peel | derivation `OPERATIONAL_SEMANTICS.md` §4.28 (2026-11-10): the graft's non-spliced relation at $m=1$; claim remains conditional on the consumer-supplied minimum; unpriced corollary $d_\sigma-1\le d'_\sigma\le d_\sigma$ carried by §2b |
 | `E-PEEL` at $q$ in sector $\tau$ (selected sector) | $d_\tau$ | exact: $d'_\tau=w_{\mathrm{avoid},\tau}(q)$; the interval becomes $[w,w]$ | the avoidance minimum $w_{\mathrm{avoid},\tau}(q)=\min\{|v|:v\text{ a parent }\tau\text{-logical with }v_q=0\}$ (§2c) | derivation `OPERATIONAL_SEMANTICS.md` §4.28 (2026-11-10); claim remains conditional on the consumer-supplied minimum; a value below the carried lower bound $L_\tau$ contradicts $d'_\tau\ge d_\tau$ and is refused |
 | `E-PEEL` at $q$ in sector $\tau$ with $e_q$ in the selected row space | $d_X$, $d_Z$, $d$ | exact: $d'_\tau=d_\tau$, $d'_\sigma=d_\sigma$, and $d'=d$; every interval carries unchanged, and a supplied `peel_price` is refused | **none**: the premise $e_q\in S_\tau$ is decided by rank on the displayed $\tau$-rows, so nothing is supplied | derivation `OPERATIONAL_SEMANTICS.md` §4.61 (2026-12-03): under the premise the avoidance minimum is $d_\tau$ and the exposure price is $+\infty$, so both §4.28 relations are equalities; the composite `P-REBASE` then `E-PEEL` carries the same way (§4.61, Corollary 1); `E-GRAFT` is inapplicable on every instance, since its opposite-sector guard needs a $\sigma$-row through $q$ |
 | `E-SPLIT` at cut $(Q_A, R)$ (priced) | $d_X$, $d_Z$, $d$ | sector $\sigma$: $[\min(L_A, L_B),\; \min(U_A, U_B, U_\sigma)]$ where $U_\sigma$ is the parent's upper endpoint in sector $\sigma$; full distance $d$: endpoint-by-endpoint minimum of the two priced sector intervals intersected with the parent full upper endpoint $U$ | consumer-supplied intervals $[L_A, U_A]$ and $[L_B, U_B]$ for the sector distance of the two restriction displays $C'\vert_A$ and $C'\vert_B$, with a nonempty evidence reference (`split_block_intervals`, §2c) | derivation `OPERATIONAL_SEMANTICS.md` §4.48 (2026-11-25): $d_\sigma(C') = \min(d_\sigma(C'\vert_A), d_\sigma(C'\vert_B)) \le d_\sigma(C)$; claim remains conditional on the supplied block intervals; unpriced upper endpoints carry and lower endpoints reset to zero |
-| `E-PUNCTURE` at $q$ (hole price) | $d_X$, $d_Z$, $d$ | sector $\sigma$ with both minima supplied: exact, $d'_\sigma=\min(w_{\mathrm{avoid},\sigma}(q),w_{\mathrm{hole},\sigma}(q))$, and the interval becomes $[m,m]$; with the hole price alone: $[\min(L_\sigma,w_{\mathrm{hole},\sigma}),\,w_{\mathrm{hole},\sigma}]$, where $L_\sigma$ is the parent's carried lower endpoint; with the avoidance minimum alone: $[0,\,w_{\mathrm{avoid},\sigma}]$; an unpriced sector keeps the reset; full distance: endpoint-by-endpoint minimum of the two sector intervals | the avoidance minimum $w_{\mathrm{avoid},\sigma}(q)$ over the parent's $q$-free $\sigma$-logicals and the hole price $w_{\mathrm{hole},\sigma}(q)$ over the $q$-free operators the deleted rows expose (§2c), each a positive integer or $+\infty$ for an empty set, with an evidence reference; a $w_{\mathrm{avoid},\sigma}$ below $L_\sigma$ is refused, as are a finite value when $k'=0$ and a priced lower endpoint of $+\infty$ when $k'>0$; the consumer checks shape only, never a minimum | derivation `OPERATIONAL_SEMANTICS.md` §4.29, *Hole-price cell* (2026-11-28), on the reduction of 2026-11-10; `OBL-PUNCTURE-HOLE-PRICE`; the claim remains conditional on the supplied minima. The D2 lower bound is not a source of this cell and is not accepted by it (§2f, hole-punch records) |
+| `E-PUNCTURE` at $q$ (hole price) | $d_X$, $d_Z$, $d$ | sector $\sigma$ with both minima supplied: exact, $d'_\sigma=\min(w_{\mathrm{avoid},\sigma}(q),w_{\mathrm{hole},\sigma}(q))$, and the interval becomes $[m,m]$; with the hole price alone: $[\min(L_\sigma,w_{\mathrm{hole},\sigma}),\,w_{\mathrm{hole},\sigma}]$, where $L_\sigma$ is the parent's carried lower endpoint; with the avoidance minimum alone: $[0,\,w_{\mathrm{avoid},\sigma}]$; with one minimum alone and $L_\sigma\ge2$, the upper endpoint is further capped at the parent's $U_\sigma$ (§2b, Lemma 11 of §4.63, admitted 2026-12-11); an unpriced sector takes the unpriced §2b rule; full distance: endpoint-by-endpoint minimum of the two sector intervals | the avoidance minimum $w_{\mathrm{avoid},\sigma}(q)$ over the parent's $q$-free $\sigma$-logicals and the hole price $w_{\mathrm{hole},\sigma}(q)$ over the $q$-free operators the deleted rows expose (§2c), each a positive integer or $+\infty$ for an empty set, with an evidence reference; a $w_{\mathrm{avoid},\sigma}$ below $L_\sigma$ is refused, as are a finite value when $k'=0$ and a priced lower endpoint of $+\infty$ when $k'>0$; the consumer checks shape only, never a minimum | derivation `OPERATIONAL_SEMANTICS.md` §4.29, *Hole-price cell* (2026-11-28), on the reduction of 2026-11-10; `OBL-PUNCTURE-HOLE-PRICE`; the claim remains conditional on the supplied minima. The D2 lower bound is not a source of this cell and is not accepted by it (§2f, hole-punch records) |
 | `E-EXTEND` with $\Delta\neq\varnothing$ (distance loss) | $d_X$, $d_Z$, $d$ | sector $\tau$ with a supplied loss: lower endpoint $\max(0, L_\tau-\ell_\tau)$, where $L_\tau$ is the parent's carried lower endpoint; upper endpoints only from child-valid witnesses, as unpriced; full distance: lower endpoint $\min$ of the two sector lower endpoints, so an unpriced sector keeps it at $0$ | a loss $\ell_\tau\in\mathbb N$ for one or both sectors with an evidence reference, read as $d'_\tau\ge d_\tau-\ell_\tau$; refused with $\Delta=\varnothing$ (the lower endpoints already carry) and when the parent has no $\tau$-logical; the consumer checks shape only, never the loss | `OPERATIONAL_SEMANTICS.md` §4.30, *Distance-loss cell*; `OBL-EXTEND-DISTANCE-LOSS`; prior-art instance: the appending construction (`TAXONOMY.md` §2.9) |
 | `A-CONCAT` towers (deleting lifted outer checks, any $k_{\mathrm{in}}$), price provider | deletion/exposure price input | factorization from tower level data | tower structure, class dictionary, outer presentation | Theorems 27.2 / 27.5, *code-deformation* §9.4; not a calculus constructor. A $k_{\mathrm{in}}>1$ generalization exists in the source (Theorem 27.8) with a refined class dictionary; the provider for arbitrary $k_{\mathrm{in}}$ is derived in this repository (`DERIVED_RELATIONS.md` §2a, 2026-11-11) and sweep-verified for $n_{\mathrm{in}}=4$, $k_{\mathrm{in}}\in\{1,2,3\}$; the source's theorems are cited, not reproduced. Its cost tables have size $2^{2k_{\mathrm{in}}}$ in the source; the derivation here uses two dictionaries of $2^{k_{\mathrm{in}}}$ entries. |
 | `E-GRAFT` | $r$ (interaction radius) | exact: $r'=\max\{\mathrm{diam}_{\lambda'}(s):s\in\mathit{rows}'\}$; and $r'\le 2r$ | **none** — the radius is exactly computable, so no hypothesis is needed; §2d.2 | derivation [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.21 (interaction-radius transport) |
@@ -232,19 +229,20 @@ distance when $k=0$. The ledger is not part of state identity.
 | Transition | Lower endpoint | Upper endpoint |
 | --- | --- | --- |
 | `C-SKIP` | unchanged | unchanged |
-| `C-ADD-CHECK` | carry the old lower bound; strict improvement may raise it under §2a | discard stale endpoints and retain only witnesses revalidated in the child |
+| `C-ADD-CHECK` | carry the old lower bound; strict improvement may raise it under §2a, and sector-aware gauging pins a supplied sector to $w_\sigma$ | discard stale endpoints and retain only witnesses revalidated in the child; under sector-aware gauging a supplied sector's upper endpoint is $w_\sigma$, so the full-distance upper endpoint is at most the least supplied $w_\sigma$ (§2a, admitted 2026-12-11) |
 | `C-DELETE-CHECK` | unpriced: reset to zero in every sector and the full distance. Priced: deleted sector $\tau$ lower endpoint $\min(L_\tau,w_{\mathrm{del}})$; opposite sector $\bar\tau$ lower endpoint $\min(L_{\bar\tau},w_{\mathrm{exp}})$; full distance $\min(L,w_{\mathrm{del}},w_{\mathrm{exp}})$ | unpriced: carry the proved $d'\le d$ bound and tighten from surviving or new witnesses. Priced: $U'_\tau=\min(U_\tau,w_{\mathrm{del}})$, $U'_{\bar\tau}=\min(U_{\bar\tau},w_{\mathrm{exp}})$, $U'=\min(U,w_{\mathrm{del}},w_{\mathrm{exp}})$ |
-| `E-GRAFT` | full distance: reset to zero unless a supplied exposure price tightens it. Spliced sector: carry the lower endpoint; drop the upper endpoint to $+\infty$ unless a witness valid in the child supplies one. Non-spliced sector: reset to zero | full distance: lower endpoint resets to zero unless priced; upper endpoint is the non-spliced sector's carried bound, tightened by child-valid witnesses. Spliced sector: carries the lower endpoint only; upper endpoint from child-valid witnesses. Non-spliced sector: carry the non-increase bound and tighten from surviving or new witnesses |
+| `E-GRAFT` | every lower endpoint is at least the graft floor $2$: the coverage guard puts every child qubit in a row of each sector, so the child has no logical of weight $1$ (§4.63, Lemma 6). Spliced sector: $\max(2,L_\tau)$. Non-spliced sector: $\max(2,L_{\bar\tau}-1)$, since $d'_{\bar\tau}=\min(d_{\bar\tau},w_{\mathrm{expose},\bar\tau})$ and $w_{\mathrm{expose},\bar\tau}\ge d_{\bar\tau}-1$ (the `E-PEEL` opposite-sector carry). Full distance: $\max(2,\min(L_\tau,L_{\bar\tau}-1))$, the minimum of the two. Priced: the exposure price moves the non-spliced sector to $\max(2,\min(L_{\bar\tau},p))$ and the full distance to the larger of $\max(2,\min(L,p))$ and $\max(2,\min(L_\tau,L_{\bar\tau},p))$, the minimum of the spliced and the priced non-spliced lower endpoints (§4.84). The floor and the less-one carries were admitted 2026-12-11 (§4.63, Proposition 8(3); §4.84) | full distance: upper endpoint the non-spliced sector's carried bound, or $\min(p,U_{\bar\tau})$ priced, tightened by child-valid witnesses. Spliced sector: upper endpoint from child-valid witnesses. Non-spliced sector: carry the non-increase bound and tighten from surviving or new witnesses |
 | `P-REBASE` | unchanged (the row spaces are unchanged, so every span-expressible endpoint stays valid for the child) | unchanged (a parent-valid witness is valid for the identical child spans; revalidation is unnecessary and never discriminates) |
 | `C-COLUMN-CNOT` | $[\lceil L_\sigma / \rho_\sigma^- \rceil,\; L_{\mathrm{full}}']$ with $L_{\mathrm{full}}' = \min(\lceil L_X / \rho_X^- \rceil, \lceil L_Z / \rho_Z^- \rceil)$ (§2k, §4.42) | $[\lceil L_\sigma / \rho_\sigma^- \rceil,\; \rho_\sigma U_\sigma]$ per sector and $\min(\rho_X U_X, \rho_Z U_Z)$ for full distance; witnesses are not carried automatically and must be transported by the sector map and revalidated in the child (§4.42) |
 | `E-LOCAL-HADAMARD` ($T=Q$) | swap the two sector lower endpoints (§4.27: $d_X'=d_Z$, $d_Z'=d_X$); the full-distance lower endpoint keeps — $d'=d$ | swap the two sector upper endpoints likewise and *then* revalidate every witness against the child with its side swapped (an old $\sigma$-side witness is checked as a $\bar\sigma$-side witness of the child); the full-distance upper endpoint keeps |
 | `E-LOCAL-HADAMARD` (split subset $\varnothing\subsetneq T\subsetneq Q$) | both sector lower endpoints become the parent's lower bound on $d$, namely $\max(\ell_d,\min(\ell_X,\ell_Z))$ (§4.27(b): $d_\sigma'\ge d$); the full-distance lower endpoint keeps, since $d'=d$ | the sector upper endpoints reset to $+\infty$, so only witnesses valid in the child bound them. A witness inside $T$ is revalidated with its side swapped, one disjoint from $T$ with its side kept, and a mixed witness is dropped. The full-distance upper endpoint keeps |
 | `E-PEEL` | selected sector: carry the lower endpoint ($d_\tau'\ge d_\tau$, §4.28); opposite sector: carry the lower endpoint less one, floored at $0$ ($d_{\bar\tau}'\ge d_{\bar\tau}-1$, §4.28, 2026-11-10); full distance: the minimum of the two sector lower endpoints ($d'=\min(d_\tau',d_{\bar\tau}')$, so $d'\ge\min(L_\tau,L_{\bar\tau}-1)\ge d-1$; the comparison with $d$ itself is bounded in neither direction, §4.28's witness). Priced (§2a): the exposure price $p$ moves the opposite sector's lower endpoint to $\min(L_{\bar\tau},p)$ and the avoidance minimum $w$ pins the selected sector to $w$. The selected-sector carry was admitted 2026-11-06; the opposite-sector and full-distance carries and the two price cells 2026-11-10. When $e_q$ lies in the span of the displayed $\tau$-rows, every lower endpoint carries unchanged (§4.61) | selected sector: reset to $+\infty$ (may exceed any prior upper, §4.28) unless the avoidance minimum pins it; opposite sector: carry the upper endpoint ($d_{\bar\tau}'\le d_{\bar\tau}$, §4.28), tightened to $\min(U_{\bar\tau},p)$ by the exposure price; full distance: the minimum of the two sector upper endpoints, tightened by child-valid witnesses. When $e_q$ lies in the span of the displayed $\tau$-rows, every upper endpoint carries unchanged (§4.61), tightened by child-valid witnesses |
-| `E-PUNCTURE` | reset to zero in every sector and the full distance, a refusal by design, not an impossibility: §4.29's unnamed free-qubit instance (puncturing qubit $2$ of $Q=\{0,1,2\}$ with the $Z$ display $\{0,1\}$) raises the $X$ distance $1\to2$, showing that the direction of change depends on the deleted qubit and the induced stabilizer update; no universal $\le$- or $\ge$-claim is derivable for either sector or the full distance, and no unpriced cell carrying an endpoint is admitted. The reset is sound; full-distance endpoints remain refused unless a supplied hole price supports them (§2a, 2026-11-28). The reduction is recorded at §4.29 (2026-11-10): a puncture is the deletion of every row through $q$ followed by the removal of the then-free qubit, so each child sector distance is the lightest $q$-free logical of that intermediate code, $\min(w_{\mathrm{avoid},\sigma}(q),w_{\mathrm{hole},\sigma}(q))$; the hole price has no unpriced bound in either direction (increase $1\to2$, decrease $3\to2$). Priced (§2a): the supplied minima give the sector's lower endpoint. The full price of a geometric hole punch is `unavailable` (§2f, hole-punch records) | only witnesses valid in the child, as for the peel; priced, the supplied minima bound the sector from above and witnesses tighten them |
+| `E-PUNCTURE` | reset to zero in every sector and the full distance, a refusal by design, not an impossibility: §4.29's unnamed free-qubit instance (puncturing qubit $2$ of $Q=\{0,1,2\}$ with the $Z$ display $\{0,1\}$) raises the $X$ distance $1\to2$, showing that the direction of change depends on the deleted qubit and the induced stabilizer update; no unconditional $\le$- or $\ge$-claim holds for either sector or the full distance, and no unpriced cell carrying a lower endpoint is admitted. The lower reset is sound and attained (§4.63, Proposition 13(1)); full-distance lower endpoints remain refused unless a supplied hole price supports them (§2a, 2026-11-28). The reduction is recorded at §4.29 (2026-11-10): a puncture is the deletion of every row through $q$ followed by the removal of the then-free qubit, so each child sector distance is the lightest $q$-free logical of that intermediate code, $\min(w_{\mathrm{avoid},\sigma}(q),w_{\mathrm{hole},\sigma}(q))$; the hole price has no unpriced bound in either direction (increase $1\to2$, decrease $3\to2$). Priced (§2a): the supplied minima give the sector's lower endpoint. The full price of a geometric hole punch is `unavailable` (§2f, hole-punch records) | a sector whose carried lower endpoint is at least $2$ carries its upper endpoint $U_\sigma$: a sector distance of at least $2$ cannot rise under a puncture (§4.63, Lemma 11; admitted 2026-12-11, §4.84). A sector with $L_\sigma\le1$ takes only witnesses valid in the child, as for the peel, since the free-qubit instance raises $d_X$ from $1$. Full distance: $\min\{U_\sigma:L_\sigma\ge2\}$ ($+\infty$ when no sector qualifies), tightened by child-valid witnesses. Priced, the supplied minima bound the sector from above, capped at $U_\sigma$ when one minimum is supplied and $L_\sigma\ge2$, and witnesses tighten them |
 | `E-EXTEND` | with $\Delta=\varnothing$: every sector carries its lower endpoint (distance cannot decrease under an added check); with $\Delta\neq\varnothing$: every interval's lower endpoint resets to zero, unless a distance loss is supplied (§2a), when sector $\tau$'s lower endpoint is $\max(0,L_\tau-\ell_\tau)$ | with $\Delta=\varnothing$: every sector rebuilds its upper endpoint from child-valid witnesses only (the pre-change upper endpoint is not a sound bound); with $\Delta\neq\varnothing$: only witnesses revalidating in the child |
 | `C-DIRECT-SUM` | combine corresponding endpoints with `min` | combine corresponding endpoints with `min` |
 | `E-GLUE` | in every sector and the full distance, `min` of the two factor ledgers' lower endpoints (sound without a certificate: the glued code is $C_A\oplus C_B$ with seam checks added, each sector distance of the direct sum is the minimum of the factors', and adding a check never lowers a distance, so each glued distance is at least the factor minimum, §4.31) | from witnesses valid in the child only, in every sector and the full distance: the factors' witnesses are carried as candidates and kept where they revalidate in the child (§2c). The Z upper endpoint reaches $\min(d_A,d_B)$ exactly when a minimum-weight factor $Z$ representative revalidates there; the seam certificate sets no upper endpoint (§2e) |
 | `E-SPLIT` | unpriced: reset to zero in every sector and the full distance (splitting can lower distance: §4.48). Priced (§2a, §2c `split_block_intervals`): in each priced sector $\sigma$, $\min(L_A, L_B)$ from the supplied restriction-display intervals $[L_A, U_A]$ and $[L_B, U_B]$; full distance takes $\min(L'_X, L'_Z)$ when both sectors are priced (else $0$); an infinite lower bound when $k' > 0$, a sector or block lower endpoint above $1$ contradicted by a validated weight-1 singleton logical in the child, or a lower endpoint exceeding any carried/witness upper endpoint is refused (`no_derivation`) | unpriced: carry the proved $d_\sigma'\le d_\sigma$ and $d'\le d$ bounds and tighten from surviving or new witnesses (§4.48). Priced: in each priced sector $\sigma$, $\min(U_A, U_B, U_\sigma)$, tightened by child-valid witnesses; full distance takes $\min(U'_X, U'_Z, U)$ |
+| `homotopy_transport` certificate (§2p; no transition) | in each supplied sector $\sigma$, $\max(L_\sigma, \lceil \ell_{A,\sigma}/w_\sigma\rceil)$ where $\ell_{A,\sigma}$ is the sourced reference lower bound and $w_\sigma$ is computed by the consumer ($w_Z=\mathrm{cw}(f_1)$, $w_X=\mathrm{rw}(g_1)$ in the Lemma 2 form; $w_\sigma=\mathrm{cw}(L_\sigma)$ in the Lemma 1 form); an unsupplied sector is unchanged; the full distance is closed by `close_full_lower` ($d=\min(d_X,d_Z)$) | unchanged in every sector and the full distance: no upper endpoint transports (§2p) |
 
 For a supplied price $p$ the monotone map $f(x)=\min(x,p)$ transports an
 input interval to $[\min(L,p),\min(U,p)]$. **A price moves the endpoints its
@@ -278,8 +276,11 @@ this transition, and so is the unpriced non-increase bound $d'\le d$
 unpriced rule: the spliced sector carries its lower endpoint and drops its
 upper endpoint to $+\infty$ unless a witness valid in the child supplies one;
 the non-spliced sector keeps its non-increase bound; and the full distance
-resets its lower endpoint to zero unless priced and carries the non-spliced
-sector's upper bound, tightened by child-valid witnesses. The
+carries the non-spliced sector's upper bound, tightened by child-valid
+witnesses. Since 2026-12-11 (§4.63, Proposition 8(3)) the lower endpoints are
+no longer reset to zero: the non-spliced sector carries $L_{\bar\tau}-1$, the
+full distance the minimum of the two sector lower endpoints, and every graft
+lower endpoint is floored at $2$ by the coverage guard. The
 exposure-price relation $d'_{\bar\tau}=\min(d_{\bar\tau},
 w_{\mathrm{expose},\bar\tau})$ for the non-spliced sector is retained.
 
@@ -374,9 +375,11 @@ reference as provenance only; a nonempty source string is not validation.
  $d_\sigma(C')=w_\sigma$, where $w_\sigma$ is the minimum weight over the
  surviving $\sigma$-logical classes (the classes that survive the added
  check — Lemma 18.5's anticommutation/membership split); the unpriced sector
- keeps its carried lower bound. The consumer raises the supplied sector's
- lower endpoint to $w_\sigma$ without lowering a carried bound and does not
- verify the minimization. General stabilizer codes remain out of scope.
+ keeps its carried lower bound. The consumer pins the supplied sector to
+ $[w_\sigma,w_\sigma]$, refuses a $w_\sigma$ below the carried lower bound
+ (since $d'_\sigma\ge d_\sigma$), caps the full-distance upper endpoint at
+ the least supplied $w_\sigma$ (admitted 2026-12-11), and does not verify
+ the minimization. General stabilizer codes remain out of scope.
 
 - **Direct-sum extinction (added 2026-10-23, ; extends this
  obligation, not discharged).** Binds to a stack/direct-sum parent
@@ -414,6 +417,18 @@ reference as provenance only; a nonempty source string is not validation.
  lies outside the same-sector span — and no lower endpoint above a carried
  upper endpoint or validated witness); it does not otherwise validate the
  supplied block bounds, and the cell remains `conditional`.
+
+- **Homotopy-transport reference bounds (`homotopy_transport`, added 2026-12-13; extends this obligation, not discharged).** Binds to a target
+  state $B$ and a reference state $A$, and to one sector $\sigma\in\{X,Z\}$
+  per supplied bound: asserts $\ell_{A,\sigma}\le d_\sigma(A)$ for a
+  nonnegative integer $\ell_{A,\sigma}$ (or $+\infty$, refused when
+  $k_B>0$), with a nonempty source reference per sector. Together with the
+  supplied Lemma 1 map or Lemma 2 homotopy data (§2p), whose premise and
+  weights the consumer recomputes and never trusts, it licenses
+  $d_\sigma(B)\ge\lceil\ell_{A,\sigma}/w_\sigma\rceil$ (§4.99). The consumer
+  validates the shape of $\ell_{A,\sigma}$ and its source, the matrix
+  dimensions and the premise; it does not validate the truth of
+  $\ell_{A,\sigma}$, and the cell remains `conditional`.
 
 - **Witness.** A subset $u\subseteq Q(C')$ with $|u|=w>0$ such that
  $u\in (C'_{\bar\sigma})^\perp\setminus C'_\sigma$ for the stated sector
@@ -457,7 +472,14 @@ JSON numbers, and a decimal string is not emitted. A decimal radius is a
 rounding of the square root of the exact maximum squared diameter, computed
 by integer arithmetic, and is **not** the quantity the cap comparison uses:
 the exported qLDPC claim rounds *up* (an upper bound on the real value),
-while trace and report displays round to nearest.
+while trace and report displays round to nearest. Transport preserves that
+exact reading: the child's coordinates are the parent's coordinates read as
+exact rationals — a decimal string $0.1$ travels as $1/10$, not through the
+binary64 nearest to $0.1$ — and the internal exact form is never the
+exported form. Serialization to JSON numbers happens only at the challenge
+export boundary; it can move a coordinate by less than a binary64 ulp, so
+an export that repairs a layout (§2d.3) asserts honesty again on the
+emitted numbers.
 
 ### 2d.2 How the layout travels
 
@@ -504,6 +526,32 @@ does **not** preserve honesty automatically — merging two layouts can place
 two qubits on one site — so the direct-sum cell requires a merged layout that
 is honest.
 
+The predicate itself takes **no tolerance**: distinct sites are at least $1$
+apart exactly, on squared distances, whatever a floating-point reading of
+the same coordinates suggests (§2d.4 records where the board's reading
+diverges). Two consumer-side aids sit beside it without entering it. A
+diagnostic report (`layout_honesty_report` in the executable consumer)
+gives the exact minimum spacing, the offending pairs and any occupancy
+violations, and whether the exact squared spacing lies in the board's
+$1-10^{-9}$ float band; it is not a verdict and feeds no locality class,
+and malformed input is reported dishonest rather than raising. And a
+supplied layout whose spacing alone fails by float noise can be repaired
+consumer-side by one exact uniform rescaling (`honest_rescale`): the least
+factor on a $10^{-9}$ grid that is at least $1$ and puts the exact minimum
+squared spacing at or above $1$, unavailable when occupancy already
+exceeds the layer count, since scaling cannot separate qubits sharing a
+site. A rescaled layout is a **different supplied layout** — an input
+beside the state, as in §2d.5's closing paragraph — so its honesty and its
+radius are recomputed on it, never carried from the original; every
+distance scales by the factor and every squared radius by its square,
+exactly. The challenge export offers this repair only as an opt-in
+(`repair_float_noise`, off by default, so the inherited layout exports
+unchanged): it applies only when the diagnostic shows spacing-only
+dishonesty inside the float band with occupancy within the layer count,
+asserts exact honesty on both the rescaled rationals and the emitted JSON
+numbers, recomputes the radius claim on the emitted entry, and names the
+factor in the provenance notes.
+
 ### 2d.4 The locality class is a verdict, not a property
 
 The qLDPC challenge derives a locality class from the radius against fixed
@@ -527,6 +575,16 @@ The consumer's class verdict is exact, while the challenge verifier
 floating-point `math.dist` radius against `cap + 1e-9`; a radius within
 $10^{-9}$ above a cap can therefore be `in` for the challenge and `out` for
 the consumer. The two are not the same verdict.
+
+Site spacing diverges the same way, in the other direction. The board
+admits distinct sites at least $1-10^{-9}$ apart (`verify/qldpc_verify.py`
+at the same challenge commit), while the consumer's honesty condition
+requires the exact squared spacing to be at least $1$ (§2d.3, no
+tolerance). A pair of sites whose spacing lies in $[1-10^{-9}, 1)$ is
+therefore admissible on the board's reading and dishonest on the
+consumer's, so the consumer assigns `unrestricted` where the board could
+assign a class. The §2d.3 rescaling repair does not reconcile the two
+verdicts: it supplies a different layout, whose class is then recomputed.
 
 The class's transport needs no separate cell, because it follows from §2d.2:
 deletion can only preserve or improve it, addition can only preserve or
@@ -696,7 +754,8 @@ hypothesis (namespace arithmetic, rank bookkeeping, sector exchange); others
 are conditional on a hypothesis or refuse outright. Otherwise the
 corresponding cell is `unavailable`/`not yet defined`. The non-CSS
 extended-state layer (`X-SYMPLECTIC-DOUBLE`/`HALVE`) is **not** admitted by
-this decision.
+this decision; the two moves are admitted on the separate line `stdStab-1`
+(§2o).
 
 **Transitions.** Five of the six now have typed transitions
 (`TERM_LANGUAGE.md` §2; `OPERATIONAL_SEMANTICS.md` §2, §4.26–§4.30):
@@ -721,7 +780,7 @@ rule's *source* is the named section, not this table alone).
 | `E-GLUE` | $d_Z$ | $d_Z(Q)=\min(d_A,d_B)$ for an admissible seam; lower endpoints are sound without a certificate (the glued code is the direct sum with seam checks added, so each sector distance is at least the factor minimum: §4.31) | `AdmissibleSeam`: a minimum-weight factor logical survives (§4.33(ii)); Theorem 4 supplies the unconditional lower half ($w_{\mathrm{re},Z}=+\infty$, hence $d_Z(Q)\ge \min(d_A,d_B)$) on every admitted glue without a certificate, and the equality itself is conditional on `AdmissibleSeam` (the upper half). The consumer does not take `AdmissibleSeam` on trust: it sets the Z upper endpoint only from a factor representative validated in the glued child (§2e), which checks the hypothesis per instance. The certificate (equal move words $w(c_A)=w(c_B)$, §2e) is recorded evidence for the family-level reading of §4.31 and sets no endpoint; the geometric move-word $\to$ `AdmissibleSeam` implication stays a substrate gap; lower endpoints are sound without a certificate | seam certificate (§2e); Theorem 4 lower bound unconditional (§4.31; `wRe?_eq_none`, `glue_theorem4_lower_bound`); equality conditional on `AdmissibleSeam` (`admissibleSeam_exactDistance?_eq_min`), mechanized algebraically (`GlueExtraction.lean`), not discharged by extraction | conditional cell admitted; binary-only expression constructor `glue(e₁, e₂; seams)` (`TERM_LANGUAGE.md` §1–§2); **`contract-stated` (rung 5, 2026-11-18)**; future-$\Pi$ fields defined (`STATE_MODEL.md` §1a) |
 | `E-PUNCTURE` | $n$ | $n'=n-1$, exactly | **none** — the namespace arithmetic is the update itself | `OPERATIONAL_SEMANTICS.md` §2, §4.29 | transition defined; cell carried; sound admission discharged (§4.32), conditional on hypotheses |
 | `E-PUNCTURE` | $k$ | $k'=k-1+t_X+t_Z$, exactly ($t_\tau$ = number of displayed $\tau$-rows containing $q$; §4.29) | **none** — the rank bookkeeping is derivable, not supplied | §2, §4.29 | transition defined; cell carried |
-| `E-PUNCTURE` | $d$, $d_X$, $d_Z$ | unpriced: `unavailable`, no exact post-puncture value is derived; under a supplied hole price, $d'_\sigma=\min(w_{\mathrm{avoid},\sigma}(q),w_{\mathrm{hole},\sigma}(q))$ (§2a). The full price of a geometric hole punch reads `unavailable` (hole-punch records below) | none for the unpriced refusal; the conditional cell takes the sourced minima $w_{\mathrm{avoid},\sigma}(q)$ and $w_{\mathrm{hole},\sigma}(q)$ (§2a, §2c) | §2, §4.29 | **nothing carries** unpriced (§4.29's unnamed-free-qubit increase $d_X\;1\!\to\!2$ and deleted-row decrease $d_X\;3\!\to\!2$); ledger resets; reduction recorded 2026-11-10; one conditional cell, admitted 2026-11-28 |
+| `E-PUNCTURE` | $d$, $d_X$, $d_Z$ | unpriced: `unavailable`, no exact post-puncture value is derived; under a supplied hole price, $d'_\sigma=\min(w_{\mathrm{avoid},\sigma}(q),w_{\mathrm{hole},\sigma}(q))$ (§2a). The full price of a geometric hole punch reads `unavailable` (hole-punch records below) | none for the unpriced refusal; the conditional cell takes the sourced minima $w_{\mathrm{avoid},\sigma}(q)$ and $w_{\mathrm{hole},\sigma}(q)$ (§2a, §2c) | §2, §4.29 | unpriced, no exact value and no lower endpoint carries (§4.29's unnamed-free-qubit increase $d_X\;1\!\to\!2$ and deleted-row decrease $d_X\;3\!\to\!2$); the upper endpoint of a sector with carried lower endpoint at least $2$ carries (§4.63, Lemma 11; admitted 2026-12-11), every other endpoint resets; reduction recorded 2026-11-10; one conditional cell, admitted 2026-11-28 |
 | `E-PEEL` | $n$ | $n'=n-1$, exactly | **none** | §2, §4.28 | transition defined; cell carried |
 | `E-PEEL` | $k$ | $k'=k$, exactly (§4.28's injectivity argument: the opposite sector's restriction never loses rank) | **none** — the rank bookkeeping is derivable, not supplied | §4.28 | transition defined; no price cell |
 | `E-PEEL` | $d_\tau$ (selected sector) | lower endpoint carries: $d_\tau'\ge d_\tau$ (§4.28); exact under the avoidance minimum: $d_\tau'=w_{\mathrm{avoid},\tau}(q)$ (§2a, §2c) | **none** for the carry; the avoidance minimum for the exact cell | §2, §4.28, §4.61 | cell admitted 2026-11-06: selected-sector lower carry; price cell admitted 2026-11-10; exact carry under $e_q\in S_\tau$ (§4.61, 2026-12-03) |
@@ -1094,7 +1153,7 @@ or the frame.
 The monomial quotient is a specialization of `A-QUOTIENT`
 ([`TAXONOMY.md`](TAXONOMY.md) §2.15; source: Hsin, arXiv 2611.09538v1 §3.3,
 `PRIOR_ART.md`). Since 2026-11-27 its CSS-preserving instance is the admitted
-expression production $\mathrm{quotient}(e; lpha)$ (`TERM_LANGUAGE.md` §2,
+expression production $\mathrm{quotient}(e; \alpha)$ (`TERM_LANGUAGE.md` §2,
 `OPERATIONAL_SEMANTICS.md` §2 card and §4.58), whose structural cells are in
 §2g. **This section's transfer-theorem cells are unchanged by that admission.**
 They are not evaluated by the production, and they remain slots with no
@@ -1113,7 +1172,7 @@ validated child witness.
 | Logical operators | Existence of a transfer-theorem slot where parent logicals descend along $\pi$ and Tate cohomology counts new logicals (candidate "does not carry / new" record); **no automatic transport rule is recorded** | supplied logical descent / Tate-cohomology count with source provenance | Hsin, arXiv 2611.09538v1 §3.3 (`PRIOR_ART.md`; statement not reproduced here) | conditional slot (existence recorded; no usable rule) |
 | Distance bounds ($d_X, d_Z, d$) | **No usable distance bound from the transfer theorem is recorded in this repository** (direction and hypotheses are not stated here); intervals stay `[0, +∞)` unless raised via general §2c/§2g inputs | explicit sourced lower bound (`input lower bound`, §2c/§2g) or validated child witness (§2c) | Hsin, arXiv 2611.09538v1 §3.3 (`PRIOR_ART.md`); §2b, §2c, §2g | conditional slot (no usable bound; §2c/§2g defaults only) |
 | CSS-preserving instance | Pure qudit-permutation actions, or monomial-Clifford actions whose single-qudit Cliffords $c_g$ preserve both the $X$ and $Z$ sectors individually (no $X \leftrightarrow Z$ swap and no $X/Z$ mixing) | free monomial-Clifford action $(G, \{c_g\})$ and CSS parent (checked consumer-side by `machine/quotient_specialization.py`) | [`TAXONOMY.md`](TAXONOMY.md) §2.15 | applicability premise of the admitted production `quotient(e; α)` (2026-11-27; `OPERATIONAL_SEMANTICS.md` §2 card, §4.58) |
-| Duality-quotient instance | Global CSS sector swaps route to `E-LOCAL-HADAMARD` (`TAXONOMY.md` §2.12, $T = Q$); quotients leaving the ordinary-CSS model route to the deferred general-stabilizer extended-state layer (`TAXONOMY.md` §4, cf. §4.3/§4.4; refused for `v0.3.0`) | non-CSS / sector-swapping $c_g$ | [`TAXONOMY.md`](TAXONOMY.md) §2.12, §2.15, §4 | routing recorded, not a cell |
+| Duality-quotient instance | Global CSS sector swaps route to `E-LOCAL-HADAMARD` (`TAXONOMY.md` §2.12, $T = Q$); quotients leaving the ordinary-CSS model route to the general-stabilizer layer (`TAXONOMY.md` §4, cf. §4.3/§4.4), which admits no quotient: line `stdStab-1` has only the two symplectic moves (§2o) | non-CSS / sector-swapping $c_g$ | [`TAXONOMY.md`](TAXONOMY.md) §2.12, §2.15, §4 | routing recorded, not a cell |
 
 The production `quotient(e; α)` evaluates the state, not this cell. Its $k$
 is computed by rank bookkeeping (§2g). No usable automatic distance bound or
@@ -1224,6 +1283,9 @@ $[\lceil L_\sigma / \rho_\sigma^- \rceil,\; \rho_\sigma U_\sigma]$.
 Parent-valid witnesses are not carried automatically; their supports must be
 transported by the sector map and revalidated in the child.
 
+The window over the exact distance and this consumer rule are mechanized in
+`lean/CodeCalculus/DecoupleWindow.lean` (`OPERATIONAL_SEMANTICS.md` §4.72).
+
 ## 2l. PP-SCALE family-level structural upper bound (conjectural, optional)
 
 Recorded as a conditional family-level rule over PP-scale families with fixed
@@ -1254,7 +1316,7 @@ by the certificate that the image spans the target display in each sector.
 | $k$ | $k' = k$ (exact) `[proved]` (§4.57) |
 | $w$, Tanner components | recomputed on the output display |
 | $r$ | needs a layout supplied on $Q \cup \Delta$, as for `E-EXTEND` (§2d.2) |
-| $d_\sigma$ | **window only**: $\lceil d_\sigma / \rho_\sigma^- \rceil \le d_\sigma' \le \rho_\sigma d_\sigma$, with the four norms of §2k computed from $U_\gamma$ over $Q \cup \Delta$ `[proved]` (§4.57: ancillas leave both sector distances unchanged, then §4.42) |
+| $d_\sigma$ | **window only**: $\lceil d_\sigma / \rho_\sigma^- \rceil \le d_\sigma' \le \rho_\sigma d_\sigma$, with the four norms of §2k computed from $U_\gamma$ over $Q \cup \Delta$ `[proved]` (§4.57: ancillas leave both sector distances unchanged, then §4.42; mechanized for the exact distance, §4.72) |
 | $d$ | follows the sector minima |
 
 **Consumer rule.** The sector endpoints transform as
@@ -1262,7 +1324,9 @@ $[\lceil L_\sigma / \rho_\sigma^- \rceil,\ \rho_\sigma U_\sigma]$. Parent
 witnesses are not carried, and only witnesses valid in the child tighten an
 upper endpoint. The norms are computed from the command's argument and are
 never supplied, so W13 is not the relevant rule. No equality of distances is
-claimed.
+claimed. The transformer of `machine/intervals.py` for this command is proved
+sound for the exact distance in `lean/CodeCalculus/DecoupleWindow.lean`
+(`OPERATIONAL_SEMANTICS.md` §4.72).
 
 **What the certificate is not.** An accepted certificate says that the output
 presents the target's stabilizer group in each sector. It does not establish
@@ -1292,6 +1356,156 @@ $\sigma_m$ is $\sigma$ restricted to the namespace of $m$'s child, which is
 $\sigma$ itself unless $m$ grafts a qubit away. So a judgment
 about $m$ read at the relabeled state is the same judgment read at the
 transported command.
+
+## 2o. Cross-sort cells on line `stdStab-1` (`X-SYMPLECTIC-DOUBLE`, `X-SYMPLECTIC-HALVE`, admitted 2026-12-11)
+
+These cells belong to line `stdStab-1` ([`VERSIONING.md`](VERSIONING.md) §4.3);
+every other cell of this document is a cell of the CSS sort. The property
+signature is typed by sort: $n$, $k$, $w$, $d$ are defined on both sorts;
+$d_X$, $d_Z$, $r$, $\kappa$, the §2h predicates and the ledger's sector
+intervals on the CSS sort only. A $d_X$ or $d_Z$ claim about a
+stabilizer-sort state is malformed ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md)
+§10). On the stabilizer sort $d$ is the Pauli distance
+([`STATE_MODEL.md`](STATE_MODEL.md) §7.4), and the ledger holds one interval
+for it.
+
+| Command | $n$ | $k$ | distance | $w$ | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `sdouble` (stabilizer → CSS) | $n' = 2n$ | $k' = 2k$ | $d \le d_X' \le 2d$ and $d \le d_Z' \le 2d$, so $d \le d' \le 2d$; $d_\sigma' = +\infty$ iff $d = +\infty$ | $w \le w' \le 2w$ | `proved`: [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 (2)–(3), (11), §4.92 (12), §4.94 (6), Lean (`symplecticDouble_maxWeight_le`, `symplecticDouble_maxWeight_ge`) |
+| `shalve(π)` (CSS → stabilizer) | $n' = n/2$ | $k' = k/2$ | $\lceil d_\sigma/2 \rceil \le d' \le d_\sigma$ for $\sigma \in \{X, Z\}$; $d_X = d_Z = d$ on every halving parent | $w' \le w_X$ | `proved`: §4.83 (4)–(6), (11), §4.92 (12), Lean for arbitrary halving data, $w$ by `halveBy_maxWeight_le` |
+
+**Interval rules.**
+
+- `sdouble` writes $[L, 2U]$ to each of the child's three intervals ($d$,
+  $d_X$, $d_Z$) from the parent's Pauli-distance interval $[L, U]$
+  ($2 \cdot \infty = \infty$).
+- `shalve(π)` reads all three parent intervals. It first meets them,
+  $[\max(L, L_X, L_Z),\ \min(U, U_X, U_Z)]$, which is sound because
+  $d = d_X = d_Z$ on a halving parent (§4.83 (5), Lean
+  `halveBy_exactDistance_X_eq_Z`), and writes $[\lceil L^\ast/2 \rceil,
+  U^\ast]$ from the met interval $[L^\ast, U^\ast]$ to the child's single
+  interval. If the meet is empty ($L^\ast > U^\ast$), the parent's three
+  intervals are inconsistent, no exact distance lies in all of them, and the
+  rule's outcome is `Malformed`: no child interval is written
+  (`SymplecticLedger.halve` raises `Malformed`).
+
+The interval soundness of these two rules follows from the cells by the
+argument of [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.13,
+including the $+\infty$ cases (§4.92 (10), (11)), and is mechanized:
+`sdouble_interval_sound` and `doubleT_sound` / `doubleT_monotone` (the
+doubling transformer in the S2 schema of `Interval.lean`), and
+`shalve_interval_sound` (`lean/CodeCalculus/SymplecticIntervals.lean`). The halving lower bound is attained: the
+$[[4,2,2]]$ code halves to distance $1$
+(`machine/fixtures/symplectic_fixtures.json`). The doubling lower bound is
+attained by the five-qubit code. No example attaining $d' = 2d$ under doubling
+is known, and none is claimed.
+
+**Stabilizer-sort kernel cells.** The four stabilizer-sort kernel rules
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2, *Stabilizer-sort
+kernel rules*; admitted 2026-12-11) carry $n$
+and $k$ only: skip keeps both; deletion keeps $n$ and gives $k' = k + 1$;
+addition keeps $n$ and gives $k = k' + 1$; the direct sum adds both (`proved`,
+§4.92 (1)–(4), Lean `StabilizerKernel.lean`). Their Pauli-distance and $w$
+cells were signed off by the maintainer on 2026-12-12 and take effect when
+the pull request carrying them is merged. The cells, each `proved` (§4.94,
+Lean `StabilizerCells.lean`):
+
+| Rule | $d$ | interval rule | $w$ |
+| --- | --- | --- | --- |
+| `C-SKIP` (stabilizer sort) | $d' = d$ | identity | $w' = w$ |
+| `C-DELETE-CHECK` (stabilizer sort) | $d' \le d$, $d' \le |g|$ for the deleted row $g$ | $[L, U] \mapsto [0, \min(U, |g|)]$ | $w' \le w$ |
+| `C-ADD-CHECK` (stabilizer sort) | $d \le d'$ | $[L, U] \mapsto [L, +\infty]$ | $w' = \max(w, |x \cup z|)$ |
+| `C-DIRECT-SUM` (stabilizer sort) | $d = \min(d_1, d_2)$ | $[\min(L_1, L_2), \min(U_1, U_2)]$ | $w = \max(w_1, w_2)$ |
+
+`machine/symplectic_calculus.py` transports the Pauli-distance interval by
+these rules, and tightens an upper endpoint only with a witness valid in the
+child.
+
+**Not carried.** $r$, $\kappa$, the §2h predicates and certificate judgments
+are not defined on the stabilizer sort and are not carried across either
+move. The logical-witness field is not state data on either sort
+([`STATE_MODEL.md`](STATE_MODEL.md) §7.4); its transport across the two moves
+is mechanized (`doubleWitness_sound`, `halveWitness_sound`, paired
+coordinates) and is evidence only.
+
+## 2p. Homotopy transport of sector lower bounds (certificate cell, admitted 2026-12-13)
+
+**Admission.** Maintainer decision of 2026-12-13 (recorded in the decision
+log).
+The derivations are at [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md)
+§4.99 (hand derivations, Lemmas 1 and 2 and the reviewer counterexample);
+the design record is a development design note on homotopy distance
+transport, which is not normative. The obligation is `OBL-HOMOTOPY-TRANSPORT`; the
+typed input extends `OBL-PRICED-INPUT-SEMANTICS` (§2c). The cell's evidence
+status is `conditional`: conditional on the sourced reference lower bound
+$\ell_A$ only, because everything else the cell needs is recomputed.
+
+**Not a transformation.** The certificate is a relation between two states
+$A$ (reference) and $B$ (target) held on the target's ledger. It has no term,
+no `Eval` step and no `used` update, moves no state, and mints **no taxonomy
+operation identifier** (the §3.8 shape: a judgment that leaves the state
+unchanged; cf. §2h and §2j). Before admission the transport was `not yet
+defined`; with a certificate shape that fails the premise it is
+`not derivable`; with no certificate at all the bound is `unavailable`
+(deliberately underivable without one); and the candidate $X$-sector rule
+with factor $\mathrm{cw}(f_1)$ is `false` (§4.99).
+
+**Lemma 1 (cell statement).** Let $L$ be a linear map from the qubit space
+of $B$ to that of $A$ sending every $\tau$-logical of $B$ that is not a
+stabilizer to a $\tau$-logical of $A$ that is not a stabilizer, for a sector
+$\tau\in\{X,Z\}$. If $\mathrm{cw}(L)=w\ge1$, then
+$d_\tau(B)\ge\lceil d_\tau(A)/w\rceil$, and for any sourced lower endpoint
+$\ell_A\le d_\tau(A)$, $\lceil\ell_A/w\rceil\le d_\tau(B)$ (§4.99).
+
+**Lemma 2 (sufficient certificate form).** Degree-1 homotopy data
+$f_1,f_0,g_1,g_2,h_0,h_1$ satisfying the three identities of §4.99 supply
+Lemma 1 maps for both sectors at once: $L_Z=f_1$ and $L_X=g_1^{\mathsf T}$.
+Hence $d_Z(B)\ge\lceil d_Z(A)/\mathrm{cw}(f_1)\rceil$ and
+$d_X(B)\ge\lceil d_X(A)/\mathrm{rw}(g_1)\rceil$. **The $X$-sector factor is
+the row weight of the inverse map $g_1$, not $\mathrm{cw}(f_1)$**; the
+$\mathrm{cw}(f_1)$-$X$ rule is `false` (§4.99, reviewer counterexample).
+
+**Certificate encoding.** The consumer input `homotopy_transport` is an
+object with `reference_state` (the state $A$, a `CodeState`),
+`lower_bounds` (one entry per supplied sector, each `{"value", "source"}`
+with `value` a nonnegative integer or `"inf"` and `source` a nonempty
+string; at least one sector), an optional nonempty `evidence` string, and
+one of two map forms, named by `form` when both shapes are present:
+
+- Lemma 2: `maps` with all six of `f1`, `f0`, `g1`, `g2`, `h0`, `h1`;
+- Lemma 1: `L_X` and/or `L_Z`, one per supplied sector.
+
+Matrices are row-major 0/1 lists indexed by **position in `sorted(Q)`**
+(position $j$ is qubit $Q[j]$, never the label bit), with displayed-row
+counts as the check dimensions: `f1` is $|Q_A|\times|Q_B|$, `f0` is
+$|X_A|\times|X_B|$, `g1` is $|Q_B|\times|Q_A|$, `g2` is $|Z_B|\times|Z_A|$,
+`h0` is $|Q_B|\times|X_B|$, `h1` is $|Z_B|\times|Q_B|$, and each `L` map is
+$|Q_A|\times|Q_B|$. A zero map is written out at its full dimensions.
+
+**Consumer rule (`DistanceLedger.homotopy_transport`).** The method returns
+a new ledger for $B$; the ledger it is called on is unchanged, including on
+refusal. It recomputes the Lemma 2 identities or the Lemma 1 premise (over
+$\mathbb{F}_2$, by kernel bases and span tests, §4.99) and the weights
+$\mathrm{cw}$/$\mathrm{rw}$ — a weight is never read from the certificate —
+and raises each supplied sector's lower endpoint to
+$\max(L_\sigma,\lceil\ell_{A,\sigma}/w_\sigma\rceil)$, closing the full
+distance by $\min$ (§2b row). **Upper endpoints never move.** The condition
+recorded is `{"cell": "homotopy transport", "status": "conditional", ...}`
+with the form, the computed weights, and the reference bounds with their
+sources; a `certify` verdict at a transported endpoint inherits that
+`conditional` status and does not upgrade $\ell_A$ (§2b).
+
+**Refusals.** `Malformed`: a wrong shape or dimension, a non-binary entry,
+a negative or non-integer $\ell_A$, a missing or empty source (or a supplied
+empty `evidence`), a missing map, or an ambiguous form. `NoDerivation`
+(ledger unchanged): a false Lemma 2 identity or Lemma 1 premise; $k_B=0$
+(for any supplied bound — the distances are $+\infty$ by definition and no
+certificate is read); $\ell_A=\mathtt{"inf"}$ with $k_B>0$; a zero weight
+with $k_B>0$; or a transported bound above a carried upper endpoint (empty
+interval). Finding a sparse map is not addressed; checking one is
+polynomial in the display sizes (§4.99). Planner integration is out of
+scope for this admission: the method is a ledger certificate only, not a
+search or `propagate` input.
 
 ## 3. What `unavailable` means, and why it is a position
 `unavailable` is **withheld by design commitment**. It is not ignorance, not a gap
@@ -1332,7 +1546,13 @@ means the refutation, not the theorem:**
  field added — so **not** a release bump — but owed a dated note.
 - It establishes *no derivation closes*, **not** *no derivation can close*. A
  later release adding a rule could close a gap today's refutation reports.
-- **Decidability of the search is owed as an argument** for the instance.
+- **Decidability of the search** is an argument for the instance, not a
+ given. It is supplied in Lean for the current rules
+ (`lean/CodeCalculus/GenCover.lean`, `lean/CodeCalculus/DecoupleStep.lean`,
+ `lean/CodeCalculus/DecoupleDecision.lean`), on every chain, with no
+ hypothesis: whether some `E-DECOUPLE` step relates two given states is
+ itself decided (`decDecoupleStep`). The well-formedness sentences are
+ decided with no hypothesis (`lean/CodeCalculus/WfDecision.lean`).
 
 **The generator-referencing claim (2026-11-11; assertion-language
 extension, candidate release `stdCSS-3`).** For a position $i$ of the
@@ -1443,8 +1663,11 @@ the record is at `spec/OBLIGATIONS.md`, `OBL-JUDGMENT-TRANSPORT`.
 Structural-fact persistence through sequences is **`proved`** by
 `OBL-WELL-FORMEDNESS-PRESERVATION` (§4.7), `OBL-JUDGMENT-TRANSPORT` (§4.11),
 `OBL-ORDER-INDEPENDENT-DELETION` (§4.15), `OBL-LOCALITY-TRANSPORT` (§4.21),
-`OBL-TANNER-CONNECTIVITY-TRANSPORT` (§4.22), and §4.37 (reconciled 2026-11-18); mixed opposite-polarity exact-quantity distance chains remain
-`open`, and claims referencing deleted generators remain `unavailable`.
+`OBL-TANNER-CONNECTIVITY-TRANSPORT` (§4.22), and §4.37 (reconciled
+2026-11-18). Mixed opposite-polarity exact-quantity distance chains are settled
+by `OPERATIONAL_SEMANTICS.md` §4.65 (2026-12-09): the shape-only composite is
+`false` and `not derivable` in L3. Claims referencing deleted generators
+remain `unavailable`.
 
 ## 7. Property signature and structural schemas
 
@@ -1518,7 +1741,8 @@ them instead of re-arguing each cell.
  the existing `TRANSITIVITY` and the order theory on
  $\mathbb{N}\cup\{+\infty\}$ (`OPERATIONAL_SEMANTICS.md` §4.11). This is the
  positive half of `OBL-JUDGMENT-TRANSPORT`, and what the single-polarity `C-SEQUENCE`
- distance chains are instances of; mixed delete/add chains stay `[open]`.
+ distance chains are instances of. On mixed delete/add chains no composite
+ bound follows from the shape (`false`, `OPERATIONAL_SEMANTICS.md` §4.65).
 5. **Substitution.** Equality claims compose by replacing equal subterms; the
  equality half of composition.
 6. **Weakening (monotone image).** If a property $p(C)$ satisfies a state-wise
@@ -1538,7 +1762,7 @@ them instead of re-arguing each cell.
 | `n`, `k` rows for all five primitives | derived transfer over `Q` and rank |
 | `w`, `r`, $\kappa$ rows | derived transfer + monotonicity |
 | `C-SEQUENCE` `n`, `k`, `w`, `r`, $\kappa$ | composition |
-| `C-SEQUENCE` `d_X`, `d_Z`, `d` | composition on single-polarity chains only; mixed chains stay `[open]` |
+| `C-SEQUENCE` `d_X`, `d_Z`, `d` | composition on single-polarity chains only; on mixed chains the shape-only composite is `false` (§4.65) |
 | `C-DIRECT-SUM` all rows | frame + derived transfer |
 | `C-SKIP` all rows | identity instance |
 | `P-REBASE` span-expressible claims | carrier typing (span-level survives a span-preserving rebase) |
@@ -1632,9 +1856,10 @@ rows of §2b:
 
 - $F_{\mathrm{skip}}$: identity.
 - $F_{\mathrm{add}}$: lower endpoint carried (or raised to $d+1$ under the
- strict-improvement hypothesis, and sector lower endpoints raised to $w_\sigma$
- under the sector-aware gauging row); upper endpoint reset to $+\infty$, then
- tightened by child-valid witnesses.
+ strict-improvement hypothesis); upper endpoint reset to $+\infty$, then
+ tightened by child-valid witnesses; under the sector-aware gauging row a
+ supplied sector is pinned to $[w_\sigma,w_\sigma]$ and the full upper
+ endpoint is capped at the least supplied $w_\sigma$.
 - $F_{\mathrm{delete}}^{\mathrm{unpriced}}$: lower endpoint reset to $0$;
  upper endpoint carried.
 - $F_{\mathrm{delete}}^{\mathrm{priced}}(p)$ with
@@ -1642,9 +1867,13 @@ rows of §2b:
  $x\mapsto\min(x,p)$.
 - $F_{\mathrm{graft}}$: sector-wise per the corrected rules of §2b and
  §4.13 (spliced sector carries its lower endpoint and drops its upper;
- non-spliced sector carries its upper and resets its lower; full distance
- resets both endpoints unless priced; sector upper endpoints remain sound
- upper bounds for $d$).
+ non-spliced sector carries its upper and its lower less one; full distance
+ lower endpoint the minimum of the two sector lower endpoints, mapped by
+ $x\mapsto\min(x,p)$ when priced; every lower endpoint floored at $2$; sector
+ upper endpoints remain sound upper bounds for $d$).
+- $F_{\mathrm{puncture}}$: lower endpoints reset to $0$ unless priced; a
+ sector whose lower endpoint is at least $2$ carries its upper endpoint, every
+ other upper endpoint resets to $+\infty$ (§2b).
 - $F_{\mathrm{directsum}}$: corresponding endpoints combined by `min`.
 - $F_{\mathrm{sequence}}(a,b)=F_b\circ F_a$.
 
@@ -1679,9 +1908,10 @@ If $F$ and $G$ are sound and monotone, then $G\circ F$ is sound and monotone.
 Consequently, for a sequence of transitions, the composite transformer is
 sound whenever each step's transformer is. This is the positive half of
 `OBL-JUDGMENT-TRANSPORT` at the interval level (already mechanized as
-`priced_interval_soundness_seq`); it settles interval transport, not the
-`[open]` exact-quantity carry laws for mixed delete/add chains, which remain
-governed by §7's qualification. The equality half is substitution (schema 5).
+`priced_interval_soundness_seq`); it settles interval transport. The
+exact-quantity carry on mixed delete/add chains is settled separately: no
+composite follows from the chain's shape (`OPERATIONAL_SEMANTICS.md` §4.65),
+so on such a chain only the interval transport carries. The equality half is substitution (schema 5).
 
 ### 8.6 Restating `OBL-PRICED-INTERVAL-SOUNDNESS`
 
@@ -1718,10 +1948,19 @@ closure is:
  $L_d \mapsto \max(L_d, \min(L_X,L_Z))$;
 - lower the full-distance upper endpoint:
  $U_d \mapsto \min(U_d, U_X, U_Z)$;
+- lower a sector upper endpoint when the other sector is excluded: if
+ $L_Z>U_d$, then $U_X \mapsto \min(U_X, U_d)$, and if $L_X>U_d$, then
+ $U_Z \mapsto \min(U_Z, U_d)$ (admitted 2026-12-11).
 
-and nothing lowers a sector upper endpoint, since $\min(d_X,d_Z)\le U_d$ only
-says that one of the two sectors is at most $U_d$. A closed element therefore
-has $L_d=\min(L_X,L_Z)$ and $U_d\le \min(U_X,U_Z)$.
+The last clause is sound because $\min(d_X,d_Z)\le U_d<L_Z\le d_Z$ forces
+$d_X=\min(d_X,d_Z)\le U_d$. Otherwise nothing lowers a sector upper endpoint,
+since $\min(d_X,d_Z)\le U_d$ only says that one of the two sectors is at most
+$U_d$. A closed element therefore has $L_d=\min(L_X,L_Z)$ and
+$U_d\le \min(U_X,U_Z)$, and with the last clause every endpoint of the closure
+is the exact projection of the meet relation on the three intervals
+(`OPERATIONAL_SEMANTICS.md` §4.63, (F4)). The consumer applies the last
+clause after every transport step (`close_sector_uppers`,
+`machine/intervals.py`).
 
 The unsatisfiable shapes are $L_d>\min(U_X,U_Z)$ and
 $U_d<\min(L_X,L_Z)$; the shapes $L_d>\min(L_X,L_Z)$ and
@@ -1736,7 +1975,9 @@ inside the interval domain or left as a ledger design decision is a design
 question, not a theorem of this domain. The Lean meet lemmas
 `ExtNat.min_le_left` and `ExtNat.min_le_right` state only
 $\min(a,b)\le a$ and $\min(a,b)\le b$ over `ExtNat`; they impose no product
-constraint.
+constraint. The sector-upper clause is proved sound for every distance reading
+with $d=\min(d_X,d_Z)$ by `closeSectorUppers_sound`
+(`lean/CodeCalculus/CarryTightenings.lean`).
 
 ### 8.9 Bounded unfolding and oracle refinement
 
@@ -1911,15 +2152,15 @@ axis of $P$:
 | Move | Per-axis monotonicity | Source in the carry table |
 | --- | --- | --- |
 | `C-SKIP` | identity is monotone | §2b `C-SKIP` row (unchanged) |
-| `C-ADD-CHECK` | $x\mapsto\min(x,\cdot)$ is monotone in $\sqsubseteq$; the carried lower bound is monotone in $\sqsubseteq^{\mathrm{low}}$ | §2b `C-ADD-CHECK` row |
+| `C-ADD-CHECK` | $x\mapsto\min(x,\cdot)$ is monotone in $\sqsubseteq$; the carried lower bound is monotone in $\sqsubseteq^{\mathrm{low}}$; the gauging pin $[w_\sigma,w_\sigma]$ is constant | §2b `C-ADD-CHECK` row |
 | `C-DELETE-CHECK` (unpriced) | lower reset to $0$ is a constant (monotone); upper carry is monotone in $\sqsubseteq^{\mathrm{up}}$ | §2b `C-DELETE-CHECK` row |
 | `C-DELETE-CHECK` (priced, $p=\min(w_{\mathrm{del}},w_{\mathrm{exp}})$) | $x\mapsto\min(x,p)$ is monotone in $\sqsubseteq$ | §2b price paragraph |
-| `E-GRAFT` | per-sector: splice carries lower (monotone in $\sqsubseteq^{\mathrm{low}}$), non-splice carries upper (monotone in $\sqsubseteq^{\mathrm{up}}$), full distance resets unless priced (monotone via the $x\mapsto\min(x,p)$ map) | §2b `E-GRAFT` row, §4.13 |
+| `E-GRAFT` | per-sector: splice carries lower (monotone in $\sqsubseteq^{\mathrm{low}}$), non-splice carries upper (monotone in $\sqsubseteq^{\mathrm{up}}$) and lower less one; the floor $x\mapsto\max(2,x)$, $x\mapsto x-1$, and the minimum of the two sector lower endpoints are monotone in $\sqsubseteq^{\mathrm{low}}$; priced, the $x\mapsto\min(x,p)$ map | §2b `E-GRAFT` row, §4.13 |
 | `P-REBASE` | identity is monotone | §2b `P-REBASE` row (unchanged) |
 | `E-LOCAL-HADAMARD` ($T=Q$) | the swap $X\leftrightarrow Z$ is monotone | §2b `E-LOCAL-HADAMARD` row |
 | `E-LOCAL-HADAMARD` (split subset) | $\max$, $\min$ and a constant $+\infty$ endpoint are monotone | §2b `E-LOCAL-HADAMARD` split-subset row |
 | `E-PEEL` | selected lower carry is monotone in $\sqsubseteq^{\mathrm{low}}$; opposite upper carry and the full-distance upper carry are monotone in $\sqsubseteq^{\mathrm{up}}$; reset lower endpoints are constant | §2b `E-PEEL` row, §4.28 |
-| `E-PUNCTURE` | lower reset to $0$ is constant (monotone); upper endpoints from child-valid witnesses are monotone in $\sqsubseteq^{\mathrm{up}}$ | §2b `E-PUNCTURE` row |
+| `E-PUNCTURE` | lower reset to $0$ is constant (monotone); the conditional upper carry (carry $U_\sigma$ when $L_\sigma\ge2$, else $+\infty$) is monotone in $\sqsubseteq$, since a more precise input has a larger $L_\sigma$ and a smaller $U_\sigma$; upper endpoints from child-valid witnesses are monotone in $\sqsubseteq^{\mathrm{up}}$ | §2b `E-PUNCTURE` row |
 | `E-EXTEND` | $\Delta=\varnothing$: lower carry is monotone in $\sqsubseteq^{\mathrm{low}}$, upper rebuild is monotone in $\sqsubseteq^{\mathrm{up}}$; $\Delta\ne\varnothing$: lower reset to $0$ is constant, upper endpoints from child-valid witnesses are monotone in $\sqsubseteq^{\mathrm{up}}$ | §2b `E-EXTEND` row |
 | `E-GLUE` | lower endpoints: $\min$ of the two factor lowers is monotone in $\sqsubseteq^{\mathrm{low}}$; every upper endpoint, the Z sector's included, from child-valid witnesses is monotone in $\sqsubseteq^{\mathrm{up}}$ | §2b `E-GLUE` row, §2e |
 | `C-DIRECT-SUM` | `min` on endpoints is monotone in $\sqsubseteq$ | §2b `C-DIRECT-SUM` row |
@@ -1977,6 +2218,51 @@ conditional on the distance relations of §4.26 to §4.30 as hypotheses. It is a
 cell's evidence status.
 
 ---
+
+## 10. Cost of derivability against cost of truth
+
+**Derivability.** For a chain of $\ell$ states and terms $x$ and $y$, whether
+$x \le y$ or $x = y$ is derivable is decided in time polynomial in the size of
+the chain and of the terms, on a word RAM, with no evaluation of any distance
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.64, Corollary 1: the
+instance facts number at most $16(\ell - 1)$, and derivability is reachability
+among them). Whether $\mathsf{gen}_j(r, \sigma, S)$ is derivable is decided by a
+forward pass whose cost is polynomial at every step except steps of two kinds
+(and a `P-REBASE` step whose rebased supports repeat a label, which no
+well-formed state displays): a step that a split-subset `E-LOCAL-HADAMARD` may
+realize, for which only an exponential bound
+is given, and a step that an `E-DECOUPLE` command may realize, which is charged
+as one call to a decision procedure that does not yet exist
+(`OPERATIONAL_SEMANTICS.md` §4.64, Theorem 3). On the evaluation trace of a
+command from a well-formed state, $\mathsf{gen}$ derivability is display lookup
+(the same section, Corollary 2). These are bounds for the procedures described
+there; the Lean decision procedures enumerate exponentially many candidates, and
+no bound is claimed for them or for the consumer.
+
+**Truth.** Evaluating the distance atoms is NP-hard. Deciding whether the
+minimum distance of a classical binary linear code, given by a parity-check
+matrix, is at most $t$ is NP-complete (Vardy, IEEE Trans. Inf. Theory 43(6),
+1997). Taking a CSS state whose Z rows are the independent rows of a row-reduced
+parity-check matrix $H$ and which has no X rows gives $d_X \le t$ exactly when
+the classical distance of $\ker H$ is at most $t$, for $t \le n$, so deciding
+$d_X \le t$ (and, symmetrically, $d_Z \le t$) is NP-hard under deterministic
+polynomial-time reductions. For the minimum distance of a stabilizer code, the
+least weight of a Pauli error the code does not detect, which for a CSS code is
+$d = \min(d_X, d_Z)$, Kapshikar and Kundu (IEEE Trans. Inf. Theory 69(10), 2023)
+prove NP-completeness of the decision problem for stabilizer codes by a
+deterministic polynomial-time reduction from the classical problem, and derive
+NP-hardness for CSS codes by composing it with a polynomial-time map from
+$[[n, k, d]]$ stabilizer codes to $[[4n, 2k, 2d]]$ CSS codes (Bravyi, Terhal, and
+Leemhuis, New J. Phys. 12, 083039, 2010). Approximating the distance is NP-hard
+under randomized reductions in the same work.
+
+**The contrast.** Whether an order sentence over distance atoms is derivable
+is decided in polynomial time from the instance facts of the chain, and the
+decision never evaluates a distance. Deciding whether the same sentence is
+true can require evaluating those atoms, and for the sentence $d_X \le t$ at a
+single state that is NP-hard. This is a statement about the cost of deciding
+derivability, not about how tight a derivable bound is, and it does not change
+what `unavailable` means (§3).
 
 ## 6. What this document does not do
 

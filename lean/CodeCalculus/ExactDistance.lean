@@ -274,7 +274,7 @@ theorem spanMonotone_exactMeasure : SpanMonotone exactMeasure := by
 
 /-- The hypothesis of `judgment_soundness`, discharged for the exact distance. -/
 theorem measureMonotone_exactMeasure : MeasureMonotone exactMeasure :=
-  measureMonotone_of_spanMonotone spanMonotone_exactMeasure
+  measureMonotone_of_spanMonotone spanMonotone_exactMeasure (fun _ _ => rfl)
 
 /-! ## The `+∞` value: the `Option Nat` and `ExtNat` readings -/
 
@@ -445,11 +445,6 @@ theorem judgment_soundness_exact (cs : List CodeState)
     ∀ a, Derives exactMeasure cs a → Models exactMeasure cs a :=
   judgment_soundness exactMeasure measureMonotone_exactMeasure cs hctxt hchain
 
-/-- The same from the input state's well-formedness alone. -/
-theorem judgment_soundness_of_head_exact (cs : List CodeState) (hchain : Chain cs)
-    (hhead : ∀ s, cs.head? = some s → EncodingWellFormed s) :
-    ∀ a, Derives exactMeasure cs a → Models exactMeasure cs a :=
-  judgment_soundness_of_head exactMeasure measureMonotone_exactMeasure cs hchain hhead
 
 /-! ## Sanity checks against the fixtures' hand-computed distances
 

@@ -658,14 +658,18 @@ anticommuting with $r$.
 (tightened only by child-valid witnesses) and carries the lower endpoint;
 monotonicity: nondecreasing — $d_X' \ge d_X$, $d_Z' \ge d_Z$, $d' \ge d$
 `[proved]` (§4.3; ordinary CSS stabilizer codes only, no gauging); exact
-post-addition distance values remain `open`. **Conditional carry cells (§2a):**
+post-addition distance values are `unavailable`: the parent intervals do not
+determine them (witness pair, `OPERATIONAL_SEMANTICS.md` §4.63; recorded
+`open` until 2026-12-11, §4.84). **Conditional carry cells (§2a):**
 three consumer-supplied conditional cells (`JUDGMENT_LAYER.md` §2a, §2c):
 (i) *strict improvement* $d' \ge d + 1$ `[conditional]` on exact old $d$ and
 exhaustive minimum-weight-class enumeration with all classes killed
 (Proposition 18.3, reproduced at §4.19; $d = 1$ screen in §2a);
-(ii) *sector-aware gauging* raising $L_\sigma$ to supplied $w_\sigma$
-`[conditional]` on surviving-class sector minima $(w_X, w_Z)$ and evidence
-reference (Lemma 18.5); and (iii) *direct-sum extinction* $d' = d_B$ exact
+(ii) *sector-aware gauging* pinning each supplied sector to
+$[w_\sigma,w_\sigma]$ and capping the full upper endpoint at the least
+supplied $w_\sigma$ `[conditional]` on surviving-class sector minima
+$(w_X, w_Z)$ and evidence reference (Lemma 18.5; the pin admitted
+2026-12-11, §4.84); and (iii) *direct-sum extinction* $d' = d_B$ exact
 `[conditional]` on a two-block stack parent with one block extinguished
 ($k'_A = 0, k_B \ge 1$) and trusted $d_B > d_A$ (Proposition 18.6 + Corollary
 18.7).
@@ -686,12 +690,15 @@ display; CSS-validity check — none beyond the premises; logical-class transpor
 — not computed; exact-distance computation — never performed by the calculus;
 certificate validation — not applicable.
 
-**Underivability.** Deliberately withheld by this operation: none beyond those
+**Underivability.** Deliberately withheld by this operation: those
 recorded for the loop — a row-referencing certificate through the
 `C-DELETE-CHECK` → `C-ADD-CHECK` loop is `unavailable`, and strict improvement
 without an exhaustive minimum-weight-class hypothesis is `unavailable`
-(`JUDGMENT_LAYER.md` §2, §2a). Exact unconditional post-addition distance is
-`open`, not withheld as `unavailable`.
+(`JUDGMENT_LAYER.md` §2, §2a); and the exact unconditional post-addition distance,
+withheld as `unavailable` since 2026-12-11: the parent intervals do not
+determine it (witness pair, `OPERATIONAL_SEMANTICS.md` §4.63, §4.84). It was
+recorded `open` by the decisions of 2026-10-20 and 2026-10-24, which that
+decision supersedes.
 
 **Partial inverse (§10):** partial inverse requiring retained data —
 `C-DELETE-CHECK` removes the added row and restores the row space
@@ -746,8 +753,13 @@ condition and are refused (`W13`) across any retiring step `[proved]` (§4.11,
 `JUDGMENT_LAYER.md` §4).
 **Metric-preservation status (§7):** single-polarity distance chains (equalities
 and same-direction inequalities) compose by L3 `TRANSITIVITY` `[proved]`
-(§4.11); mixed opposite-polarity exact-quantity chains remain `open` (no
-two-sided composite bound in L3). **Conditional carry cell:** consumer interval
+(§4.11). Mixed opposite-polarity exact-quantity chains are settled (§4.65,
+2026-12-09): a two-sided composite read off the chain's shape is `false`, since
+each mixed shape has chains on which the distance falls and chains on which it
+rises, and on every mixed chain it is `not derivable` in L3
+(`mixed_not_derivable`, `MixedPolarity.lean`). A deletion followed by the
+addition of a row with the deleted row's sector and support gives the
+`conditional` equality $d'_\sigma = d_\sigma$ (`restore_exactDistance?`). **Conditional carry cell:** consumer interval
 transport composes arbitrary sequences by $F_{m_2} \circ F_{m_1}$ `[proved]`
 (`OBL-PRICED-INTERVAL-SOUNDNESS`, §4.13, `JUDGMENT_LAYER.md` §8.5; conditional
 on any step-level consumer-supplied prices, bounds, or witnesses, and per
@@ -827,10 +839,13 @@ its upper endpoint to $+\infty$ unless a witness valid in the child supplies
 one; as at every sector, a witness may tighten an upper endpoint and never
 widen or discard one. The non-spliced
 sector is where exposure happens, so without a numeric price the consumer
-carries only the admitted non-increase bound and current valid witnesses, and
-infers no positive lower bound. The exposure price is indexed to the
-non-spliced sector and so licenses that sector's exact interval as well as
-the full distance's.
+carries the admitted non-increase bound, the lower endpoint less one
+($d'_{\bar\tau}\ge d_{\bar\tau}-1$), and current valid witnesses. Every
+child distance is at least $2$, by the coverage guard, so every lower
+endpoint is floored at $2$ (`OPERATIONAL_SEMANTICS.md` §4.63, Lemma 6 and
+Proposition 8(3); admitted 2026-12-11, §4.84). The exposure price is indexed
+to the non-spliced sector and so licenses that sector's exact interval as
+well as the full distance's.
 
 **Complexity boundary:** State construction and its finite-field guards are
 executable. The exposure minimum is supplied externally; this consumer neither
@@ -861,11 +876,14 @@ validation — not applicable (no certificate is read).
 **Underivability, completed 2026-10-27.** Deliberately withheld by this
 operation:
 
-- **a positive lower bound without a supplied exposure price** — the consumer
- carries only the admitted non-increase bound and child-valid witnesses and
- infers no positive lower bound: refusal is the default for unpriced moves
+- **an exact non-spliced or full-distance value without a supplied exposure
+ price** — unpriced, the consumer carries the non-increase bound, the lower
+ endpoint less one, the floor $2$, and child-valid witnesses, and derives no
+ exact value: refusal is the default for unpriced moves
  ( §3–§4). Scope: evaluations of
- `E-GRAFT` under the admitted graft relation;
+ `E-GRAFT` under the admitted graft relation. *(Until 2026-12-11 this item
+ withheld every positive lower bound; the less-one carry and the floor are
+ admitted since, §4.84.)*
 - the scalar exact form $d' = \min(d, w_{\mathrm{expose}})$ is **not**
  withheld but **refuted** for this transition (§4.20): only the sector-wise
  form is admissible, and the scalar row reads `open`, never `unavailable`.
@@ -1084,9 +1102,12 @@ true, but the formula is fixed by the ranks).
 (puncturing the unnamed free qubit of $Q=\{0,1,2\}$ with the single $Z$
 display $\{0,1\}$ raises the $X$ distance $1\to2$ — the deleted qubit's own
 logical direction *was* the parent's lightest $X$ logical) means both sector
-and full-distance intervals reset to $(0,\,+\infty)$, and only witnesses
-valid in the child supply upper endpoints. No unpriced distance rule is
-admitted. One conditional cell takes supplied minima for a single puncture
+and full-distance lower endpoints reset to $0$. Upper endpoints: a sector
+whose carried lower endpoint is at least $2$ keeps its upper endpoint, since
+such a sector distance cannot rise under a puncture
+(`OPERATIONAL_SEMANTICS.md` §4.63, Lemma 11; admitted 2026-12-11, §4.84); the
+other upper endpoints reset to $+\infty$, and witnesses valid in the child
+tighten them. No other unpriced distance rule is admitted. One conditional cell takes supplied minima for a single puncture
 (`JUDGMENT_LAYER.md` §2a, 2026-11-28). The geometric hole-punch
 price is blocked on the D2 lower-bound question, and no cell reads a patch
 geometry. The reduction is recorded (§4.29,
@@ -1268,7 +1289,9 @@ The move is not a presentation identity: the stabilizer group changes.
   $d'=d$ and $d_\sigma'\ge d$ for the exact distance
   (`exactDist_splitHadamardState`, `lean/CodeCalculus/SplitHadamard.lean`).
   The Lean rule `Eval.hadamardSplit` checks well-formedness, $k'=k$ and
-  capacity as premises.
+  capacity as premises; the first two are derived from the parent's
+  well-formedness and the splitting guard
+  (`lean/CodeCalculus/SplitHadamardWellFormedness.lean`).
 
 **Required support and interface data (§8), completed 2026-10-27 (Gate 0;
 split subset 2026-11-26):**
@@ -1856,7 +1879,9 @@ productions (`OBL-BRUHAT-MONOMIAL-BOOTSTRAP`,
  bootstrap equation, an applicability premise (§4.52).
 - Evidence: `machine/test_gate7_constructors.py`,
  `lean/CodeCalculus/ConstructorAssembly.lean`,
- `lean/CodeCalculus/ConstructorInstances.lean`.
+ `lean/CodeCalculus/ConstructorInstances.lean`,
+ `lean/CodeCalculus/MonomialCode.lean` (commutation and $k = |\Gamma|$),
+ `lean/CodeCalculus/BootstrapCode.lean` (commutation from the equation).
 
 **`L-SHEAF` (admitted 2026-11-27).** `L-SHEAF`
 (`sheaf(X, F; i)`) is a `transition-defined` expression constructor with card
@@ -1877,6 +1902,221 @@ the instance contract of `VERSIONING.md` §4.2.
  `machine/test_constructors.py`, `lean/CodeCalculus/ConstructorAssembly.lean`
  (`evalExpr_sheaf_wf`, `evalExpr_sheaf_n`, `evalExpr_sheaf_k`),
  `lean/CodeCalculus/ConstructorInstances.lean`.
+
+## Line `stdStab-1` cross-sort commands (admitted 2026-12-11; `contract-proved` 2026-12-13)
+
+`X-SYMPLECTIC-DOUBLE` and `X-SYMPLECTIC-HALVE` are the two commands of line
+`stdStab-1` that cross between its sorts ([`VERSIONING.md`](VERSIONING.md)
+§4.3; [`STATE_MODEL.md`](STATE_MODEL.md) §7). They were admitted together at
+`transition-defined` by the maintainer decision of 2026-12-11 (recorded in
+the decision log),
+with target rung `state-sound`, and each reached `state-sound` because
+output well-formedness for every applicable transition is derived by hand
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.83 (1), (9)) and
+mechanized (`xeval_sdouble_wf`, `xeval_shalve_wf`). By the maintainer
+decision of 2026-12-13 (recorded in the decision log; it takes effect when the pull
+request carrying it is merged) both move through `contract-stated` to
+`contract-proved` (rung 6), under the restrictions stated in *Twelve-field
+records* below. `OBL-STDSTAB-1-CONTRACT` ([`OBLIGATIONS.md`](OBLIGATIONS.md)),
+which gated any move above `state-sound`, is `proved` by the maintainer
+decision of the same day: its last item, the bridge from the phase model to
+Pauli matrices (item 7), is derived in the finite operator model of
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.93 (§4.101.1),
+with the $\mathbb{C}$ instance and §4.101.1 (4) (c) by hand. The stabilizer-sort kernel that item 1 names is admitted
+(2026-12-11). The fragment-exclusion statements of
+[`VERSIONING.md`](VERSIONING.md) §4.2 item 6 for both commands are
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.92 (9). The records
+follow the twelve-field schema; a field marked `proved` cites a hand
+derivation of §4.83 or §4.92 and the Lean theorem that states it.
+
+### `X-SYMPLECTIC-DOUBLE` — Symplectic doubling (`sdouble`)
+
+**Taxonomy ID:** `X-SYMPLECTIC-DOUBLE`. **Introduced in:** `stdStab-1`.
+**Kind:** `extended-state-operation`, a command of signature
+stabilizer → CSS ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10).
+**Contract status:** `contract-proved` (rung 6; maintainer decision of 2026-12-13, through `contract-stated`; was `state-sound`, admitted and promoted 2026-12-11). Restrictions: *Twelve-field records* below.
+
+| Field | Value | Evidence |
+| --- | --- | --- |
+| 1. Identity | stabilizer → CSS command of line `stdStab-1` | — |
+| 2. Typed input/output | a stabilizer-sort state satisfying J1–J5 / a CSS state | — |
+| 3. Applicability, update | [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2 (*Cross-sort rules*); stuck otherwise; deterministic on a fixed presentation, reads no `steps`; reads the written order of $Q$, so $\equiv$ is not a congruence for it (restriction, maintainer decision of 2026-12-12) | Lean, `xeval_sdouble_det` |
+| Output well-formedness | the child satisfies I1–I5 for every applicable transition | `proved`; §4.83 (1); Lean, `wf_symplecticDoubleState`, `xeval_sdouble_wf` |
+| 4. Structural | $n' = 2n$; $k' = 2k$; $\dim X' = \dim Z' = \dim S$ | `proved`; §4.83 (2); Lean |
+| 5. Logical sectors | $X$-logicals of the child = Pauli logicals of the parent; $Z$-logicals = their swaps | `proved`; §4.83 (3); Lean |
+| 6. Distance | $d \le d_X', d_Z' \le 2d$; $+\infty$ iff $+\infty$; the interval rule $[L, U] \mapsto [L, 2U]$ is sound | `proved`; §4.83 (3), §4.92 (10); Lean, `symplecticDouble_distance`, `symplecticDouble_distance_none`, `sdouble_interval_sound`, `doubleT_sound` |
+| 7. Metric preservation | not preserved; within a factor 2; $w \le w' \le 2w$ | `proved` for $d$; $w \le w' \le 2w$ `proved`, §4.92 (12), §4.94 (6), Lean `symplecticDouble_maxWeight_le`, `symplecticDouble_maxWeight_ge` |
+| 8. Support data | none beyond the state | — |
+| 9. Complexity | linear in the display; the retained display is a rank computation | by the card |
+| 10. Partial inverse | `shalve` along the copy swap returns a state with the parent's row space, up to identifiers; not under $\equiv$ (fresh identifiers, larger $\mathsf{used}$) | hand (design note §6) |
+| 11. Provenance | parent identifiers retired; $2m$ minted over the parent's $\mathsf{used}$ | by the card |
+| 12. Evidence | §4.83 (1)–(3); `lean/CodeCalculus/StabilizerSort.lean` | — |
+
+### `X-SYMPLECTIC-HALVE` — Symplectic halving (`shalve(π)`)
+
+**Taxonomy ID:** `X-SYMPLECTIC-HALVE`. **Introduced in:** `stdStab-1`.
+**Kind:** `extended-state-operation`, a command of signature
+CSS → stabilizer ([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10).
+**Contract status:** `contract-proved` (rung 6; maintainer decision of 2026-12-13, through `contract-stated`; was `state-sound`, admitted and promoted 2026-12-11). Restrictions: *Twelve-field records* below.
+
+| Field | Value | Evidence |
+| --- | --- | --- |
+| 1. Identity | CSS → stabilizer command of line `stdStab-1` | — |
+| 2. Typed input/output | a CSS state satisfying I1–I5 and halving data $\pi$, an ordered list of pairs / a stabilizer-sort state | — |
+| 3. Applicability, update | [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2 (*Cross-sort rules*); stuck when the paired order of $\pi$ is not a permutation of $Q$ or $\pi$ does not exchange the sector spans; deterministic, reads no `steps` | Lean, `xeval_shalve_det` |
+| Output well-formedness | the child satisfies J1–J5 for every applicable transition | `proved`; §4.83 (4), (6), (9); Lean, `halveBy_wellFormed`, `xeval_shalve_wf` |
+| 4. Structural | $n' = n/2$; $k' = k/2$ | `proved`; §4.83 (4), (6); Lean, `halveBy_n`, `halveBy_k` |
+| 5. Logical sectors | Pauli logicals of the child = $X$-logicals of the relabeled parent = swaps of its $Z$-logicals | `proved`; §4.83 (5); Lean in paired coordinates, `halve_xLogical_iff`, `halve_zLogical_iff` |
+| 6. Distance | $\lceil d_\sigma/2 \rceil \le d' \le d_\sigma$; parent $d_X = d_Z$, including $+\infty$; the interval rule (meet, then $[\lceil L^\ast/2 \rceil, U^\ast]$) is sound | `proved`; §4.83 (5), (6), §4.92 (11); Lean, `halveBy_distance`, `halveBy_exactDistance_X_eq_Z`, `halveBy_ext_X_eq_Z`, `shalve_interval_sound` |
+| 7. Metric preservation | not preserved; within a factor 2; $w' \le w_X$ | `proved`; §4.92 (12); Lean, `halveBy_maxWeight_le` |
+| 8. Support data | the halving data $\pi$, typed as an ordered list of pairs | — |
+| 9. Complexity | the premise is a permutation check and a rank computation | by the card |
+| 10. Partial inverse | `sdouble` returns a state with the parent's row spaces, up to identifiers and the paired relabeling | hand |
+| 11. Provenance | parent identifiers retired; one minted per parent $X$ row; parent $Z$ rows have no image | by the card |
+| 12. Evidence | §4.83 (4)–(6), (9); `lean/CodeCalculus/StabilizerSort.lean`, `lean/CodeCalculus/SymplecticHalving.lean` | — |
+
+### Twelve-field records, and the move to `contract-proved` (decided 2026-12-13)
+
+**Decided by the maintainer on 2026-12-13 (recorded in the decision log);
+takes effect when the maintainer merges the pull request carrying it.** On
+that merge each command moves from `state-sound` through `contract-stated`
+(rung 5), which these records meet, to `contract-proved` (rung 6), which
+rests on the re-discharge audit of
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.101.2 and on
+`OBL-STDSTAB-1-CONTRACT`, `proved` by the maintainer decision of the same day (recorded in the
+decision log).
+Every field below has an explicit value, or the evidence status
+`not-applicable`; no field has the evidence status `open`.
+
+| Field | `X-SYMPLECTIC-DOUBLE` (`sdouble`) | `X-SYMPLECTIC-HALVE` (`shalve(π)`) | Evidence |
+| --- | --- | --- | --- |
+| 1. Identity | stabilizer → CSS command `sdouble` of line `stdStab-1` | CSS → stabilizer command `shalve(π)` of line `stdStab-1` | [`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10; [`VERSIONING.md`](VERSIONING.md) §4.3 |
+| 2. Typed input/output | a stabilizer-sort state satisfying J1–J5 / a CSS state | a CSS state satisfying I1–I5 and halving data $\pi$, an ordered list of pairs / a stabilizer-sort state | §2 cards; [`STATE_MODEL.md`](STATE_MODEL.md) §7 |
+| 3. Applicability, update | §2 card (*Cross-sort rules*): J1–J5 and capacity for $2m$ mints; stuck otherwise; deterministic on a fixed presentation; reads no `steps`; reads the written order of $Q$, so $\equiv$ is not a congruence for it (restriction, maintainer decision of 2026-12-12) | §2 card: the paired order is a permutation of $Q$, the sector spans are exchanged, capacity for one mint per $X$ row; stuck otherwise; deterministic; reads no `steps`; reads the order of $\pi$ and mints in the display order of the parent's $X$ rows, and no $\equiv$-congruence is claimed | `proved`; §4.101.2 items 4, 6; Lean, `xeval_sdouble_det`, `xeval_shalve_det` |
+| Output well-formedness | I1–I5 for every applicable transition | J1–J5 for every applicable transition | `proved`; §4.83 (1), (9); Lean, `xeval_sdouble_wf`, `xeval_shalve_wf` |
+| 4. Structural | $n' = 2n$; $k' = 2k$; $\dim X' = \dim Z' = \dim S$ | $n' = n/2$; $k' = k/2$ | `proved`; §4.83 (2), (4), (6); Lean, `symplecticDoubleState_n`, `symplecticDoubleState_k`, `halveBy_n`, `halveBy_k` |
+| 5. Logical sectors | $X$-logicals of the child = Pauli logicals of the parent; $Z$-logicals = their swaps | Pauli logicals of the child = $X$-logicals of the relabeled parent = swaps of its $Z$-logicals | `proved`; §4.83 (3), (5), (6); Lean, `double_xLogical_iff`, `double_zLogical_iff`, `halve_xLogical_iff`, `halve_zLogical_iff` (paired coordinates; arbitrary $\pi$ by §4.83 (6)) |
+| 6. Distance | $d \le d_X', d_Z' \le 2d$, $+\infty$ iff $+\infty$; interval $[L, 2U]$; no exact child distance carried | $\lceil d_\sigma/2 \rceil \le d' \le d_\sigma$, $d_X = d_Z$ on a halving parent; meet, then $[\lceil L^\ast/2 \rceil, U^\ast]$, `Malformed` on an empty meet | `proved`; §4.83 (3), (5), (6), §4.92 (10), (11); Lean, `symplecticDouble_distance`, `sdouble_interval_sound`, `halveBy_distance`, `shalve_interval_sound` |
+| 7. Metric preservation | not preserved; $w \le w' \le 2w$; $r$, $\kappa$ not carried across the move | not preserved; $w' \le w_X$; $r$, $\kappa$ not carried across the move | `proved` for $d$ and $w$; §4.92 (12), §4.94 (6); Lean, `symplecticDouble_maxWeight_le`, `symplecticDouble_maxWeight_ge`, `halveBy_maxWeight_le`; [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o (*Not carried*) |
+| 8. Support data | `not-applicable` (no data beyond the state) | the halving data $\pi$, an ordered list of pairs | by the card |
+| 9. Complexity | linear in the display, plus one rank computation for the retained display | a permutation check and a rank computation | by the card |
+| 10. Partial inverse | `shalve` along the copy pairing applies with capacity for $m$ mints and returns the parent with the $j$-th qubit of $Q$ renamed $j$; not under $\equiv$ (fresh identifiers, larger `used`, relabeled $Q$) | `sdouble` applies with capacity for $2m$ mints and returns the parent's $X$ rows and $Z$ row space under the paired relabeling; not under $\equiv$ | `proved` by hand; §4.101.2 item 3; not mechanized |
+| 11. Provenance | parent identifiers retired; $2m$ minted over the parent's `used` | parent identifiers retired; one minted per parent $X$ row; parent $Z$ rows have no image | by the card; §4.101.2 item 2 (*refusal half*) |
+| 12. Evidence | §4.83, §4.92, §4.94 (6), §4.101; `StabilizerSort.lean`, `SymplecticIntervals.lean`, `StabilizerCells.lean`, `StabilizerPauliBridge.lean` | §4.83, §4.92, §4.101; `StabilizerSort.lean`, `SymplecticHalving.lean`, `SymplecticIntervals.lean`, `StabilizerPauliBridge.lean` | — |
+
+Instance-contract items ([`VERSIONING.md`](VERSIONING.md) §4.2): items 1–4
+and 6 are met as for the stabilizer-sort kernel (§2 cards, §4.83, §4.92);
+item 5 is `not-applicable` (no priced cell), so the priced cells of both
+commands are `not yet defined`. **Explicit restrictions under which the move to
+`contract-proved` was decided** (§4.101.2): $r$, $\kappa$, §2h predicates and
+certificates are not carried across either move; transport composes across
+sorts by hand and only with each cross-sort command as one link; the
+partial-inverse laws are by hand; $\equiv$ is not a congruence for `sdouble`
+and no law up to $\equiv$ carries across a doubling; `OBL-FRAME-LAW` is not
+claimed; and the stabilizer-sort side of each cell reads on Pauli operators in
+the finite operator model (§4.101.1), on Pauli matrices over $\mathbb{C}$ by
+the hand step of §4.93, Proposition 1, with §4.101.1 (4) (c) by hand; no
+exact-order hypothesis on $\zeta$ is involved. The kernel's restriction 1 (c)
+(*The move to `contract-proved`* of the stabilizer-sort kernel, below) is not
+lifted by this decision. Not rung 7 (`mechanized`): the partial-inverse laws,
+the composition of intervals across sorts, §4.101.1 (4) (c) and the
+$\mathbb{C}$ instance have no Lean statement. No gate is ratified for
+`stdStab-1`.
+
+## Line `stdStab-1` stabilizer-sort kernel (admitted 2026-12-11; `contract-stated` 2026-12-12)
+
+`C-SKIP`, `C-DELETE-CHECK`, `C-ADD-CHECK` and `C-DIRECT-SUM` read on the
+stabilizer sort ([`STATE_MODEL.md`](STATE_MODEL.md) §7) are the four
+stabilizer → stabilizer rules of line `stdStab-1`
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2, *Stabilizer-sort
+kernel rules*; [`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10). They were
+admitted at `transition-defined` by the maintainer decision of 2026-12-11,
+recorded in the decision log; the evidence below also meets the `state-sound` row
+(output well-formedness for every applicable transition, by hand and in Lean),
+and the promotion to `state-sound` is part of the same decision. Their
+Pauli-distance and weight cells (§4.94, [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md)
+§2o) and the move to `contract-stated` (the subsection below) were decided by
+the maintainer on 2026-12-12; both take effect when the pull request carrying
+them is merged.
+
+| Rule | Typed input / output | Applicability, update | Output well-formedness | Structural | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `C-SKIP` (stabilizer sort), `sskip` | a stabilizer-sort state / the same | no premises; identity | trivial | $n' = n$, $k' = k$ | §4.92 (2); Lean, `xeval_sskip_iff` |
+| `C-DELETE-CHECK` (stabilizer sort), `sdelete`$_r$ | a stabilizer-sort state and an identifier / a stabilizer-sort state | the row is displayed and outside the span of the others; the row removed, `used` kept | J1–J5, `proved` | $n' = n$, $k' = k + 1$, `proved` | §4.92 (1), (2), (5); Lean, `wf_stabDeleteState`, `stabDeleteState_k`, `xeval_sdelete_wf`, `xeval_sdelete_det` |
+| `C-ADD-CHECK` (stabilizer sort), `sadd`$(x; z)$ | a stabilizer-sort state and a Pauli pair / a stabilizer-sort state | supports in $Q$, sorted, repeat-free; commutes with every row; outside the span; one mint | J1–J5, `proved` | $n' = n$, $k = k' + 1$, `proved` | §4.92 (1), (3), (5); Lean, `wf_stabAddState`, `stabAddState_k`, `xeval_sadd_wf`, `xeval_sadd_det` |
+| `C-DIRECT-SUM` (stabilizer sort), $T_1 \oplus T_2$ | two stabilizer-sort states / a stabilizer-sort state | disjoint $Q$ and `used`; concatenation | J1–J5, `proved` | $n = n_1 + n_2$, $k = k_1 + k_2$, `proved` | §4.92 (1), (4); Lean, `wf_stabDirectSumState`, `stabDirectSumState_n`, `stabDirectSumState_k`, `stabEvalExpr_wf` |
+
+Each reads no `steps`, is single-valued on fixed presentations, satisfies the
+skip laws and sequencing associativity across sorts (§4.92 (8)), and lies
+outside every restricted fragment of a `stdCSS-3` metatheorem (§4.92 (9)).
+Their Pauli-distance and $w$ cells are §4.94 (signed off 2026-12-12, taking
+effect when the pull request carrying them merges); $r$, $\kappa$ and certificate cells are not defined
+on the stabilizer sort.
+
+### Twelve-field records and the move to `contract-stated` (decided 2026-12-12)
+
+**Decided by the maintainer on 2026-12-12 (recorded in the decision log); takes
+effect when the maintainer merges the pull request carrying it.**
+On that merge each of the four rules moves from `state-sound` to
+`contract-stated` (rung 5): every field below has an explicit value, an
+explicit claim shape, or the evidence status `open` or `not-applicable`. Until
+then each stands where the preceding pull requests put it. The further move to
+`contract-proved` is the subsection *The move to `contract-proved`* below,
+decided by the maintainer on the same day.
+
+| Field | `C-SKIP` (stab.) | `C-DELETE-CHECK` (stab.) | `C-ADD-CHECK` (stab.) | `C-DIRECT-SUM` (stab.) | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 1. Identity | stabilizer → stabilizer command `sskip` | command `sdelete`$_r$ | command `sadd`$(x; z)$ | expression $T_1 \oplus T_2$ | [`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10 |
+| 2. Typed input/output | as in the table above | as above | as above | as above | — |
+| 3. Applicability, update | §2 card; deterministic; reads no `steps` | §2 card; stuck otherwise; deterministic | §2 card; stuck otherwise; capacity premise; deterministic | §2 card; inapplicable on either collision; a function of its summands | `proved`; §4.92 (5); Lean, `xeval_sskip_iff`, `xeval_sdelete_det`, `xeval_sadd_det` |
+| Output well-formedness | J1–J5 | J1–J5 | J1–J5 | J1–J5 | `proved`; §4.92 (2)–(4); Lean |
+| 4. Structural | $n' = n$, $k' = k$ | $n' = n$, $k' = k + 1$ | $n' = n$, $k = k' + 1$ | $n$, $k$ additive | `proved`; §4.92 (1)–(4); Lean |
+| 5. Logical sectors | `not-applicable` (no sectors on the stabilizer sort); logicals unchanged | parent logicals are child logicals; the deleted row is a child logical | child logicals are parent logicals | a logical restricts to a logical of one summand; a summand's logical extends | `proved`; §4.94 (1), (3)–(5); Lean, `deleted_row_logical`, `split_logical`, `lift_left`, `lift_right` |
+| 6. Distance (Pauli) | $d' = d$ | $d' \le d$, $d' \le |g|$; interval $[0, \min(U, |g|)]$ | $d \le d'$; interval $[L, +\infty]$ | $d = \min(d_1, d_2)$; interval $[\min L, \min U]$ | `proved`; §4.94; Lean, `StabilizerCells.lean`; $d_X$, $d_Z$ malformed on this sort |
+| 7. Metric preservation | $w' = w$; $r$, $\kappa$ `not-applicable` | $w' \le w$ | $w' = \max(w, |x \cup z|)$ | $w = \max(w_1, w_2)$ | `proved`; §4.94; Lean, `stabDelete_maxWeight_le`, `stabAdd_maxWeight`, `stabDirectSum_maxWeight` |
+| 8. Support data | none | the identifier $r$ | the Pauli pair $(x, z)$ | none | by the card |
+| 9. Complexity | constant | one span test over the display | one commutation pass and one span test | linear in the two displays | by the card |
+| 10. Partial inverse | itself | on a well-formed state with capacity for one mint, `sadd` of the deleted pair applies and returns the row space, not under $\equiv$ (fresh identifier, larger `used`) | deleting the minted row applies and returns $Q$ and the rows exactly, with a larger `used` | `not-applicable` (no projection command on this sort) | `proved` since 2026-12-12 (was `open` at the `contract-stated` decision); §4.95 item 3; Lean, `xeval_add_then_delete`, `xeval_delete_then_add`, `delete_then_add_span_iff` |
+| 11. Provenance | unchanged | the identifier retired, stays in `used` | one canonical mint over `used` | `used` concatenated (disjoint) | [`STATE_MODEL.md`](STATE_MODEL.md) §7.5 |
+| 12. Evidence | §4.92, §4.94; `StabilizerKernel.lean`, `StabilizerCells.lean` | same | same | same | — |
+
+Instance-contract items ([`VERSIONING.md`](VERSIONING.md) §4.2): item 1 (the
+existing taxonomy IDs read on the stabilizer sort, the §10 productions, and the
+update-ownership rows of [`STATE_MODEL.md`](STATE_MODEL.md) §7.5), item 2
+(§2 cards, §4.92), item 3 (§4.92 (5), (8)), item 4 (the $n$, $k$, $d$, $w$
+cells above; $r$, $\kappa$, §2h predicates and certificate judgments recorded
+as not carried, [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o) and item 6
+(§4.92 (9)) are met; item 5 is `not-applicable` (no priced cell). **Unmet,
+recorded at the `contract-stated` decision:** field 10 for `C-DELETE-CHECK` and `C-ADD-CHECK` was `open` (`proved` since 2026-12-12, §4.95 item 3); no
+priced (conditional) cell exists for these rules, so their priced cells are
+`not yet defined`; the Pauli-model bridge was open and bears on
+reading these cells as statements about Pauli matrices rather than about the
+phase model (derived in the finite operator model since 2026-12-13,
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.101.1, with the
+$\mathbb{C}$ instance a hand step).
+
+### The move to `contract-proved` (decided 2026-12-12)
+
+**Decided by the maintainer on 2026-12-12 (recorded in the decision log); takes
+effect when the maintainer merges the pull request carrying it.**
+The metatheorem re-discharge audit on the stabilizer sort
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.95) and the
+partial-inverse law (field 10 above, now `proved`) give every transition,
+applicability condition, exact update, unconditional judgment and
+metatheorem re-discharge or explicit restriction of the four rules a dated
+hand derivation, most also mechanized (`StabilizerAudit.lean`). On that merge each moves from
+`contract-stated` to `contract-proved` (rung 6). Explicit restrictions that
+stay: no priced cell; mixed-polarity transport carries no distance judgment;
+the addition clause of `OBL-FRAME-LAW` is not claimed on this sort (its
+deletion clause, applicability included, is §4.95 item 5); `sdouble` reads the
+written order of $Q$, so $\equiv$ is not a congruence for it (§4.95 item 4);
+and the cells are statements about the phase model, not about Pauli matrices
+(the explicit restriction under which the move was signed off).
+The bridge has evidence since 2026-12-13 (§4.101.1, finite operator model,
+$\mathbb{C}$ instance by hand), and `OBL-STDSTAB-1-CONTRACT` item 7 is met
+by the maintainer decision of that day; that decision does not lift this
+restriction, which stays.
+Not rung 7 (`mechanized`), and no gate is ratified for `stdStab-1`.
 
 ## 2. Typed input and output
 
@@ -2167,20 +2407,23 @@ claim shapes and predicates from the proposal §5–§6 assertion language.
 | strict improvement of distance (**Introduced in:** `stdCSS-2`) | monotonicity | `C-ADD-CHECK` | conditional (requires exact old $d$ and exhaustive minimum-weight-class enumeration) | `conditional` | Proposition 18.3, *code-deformation* §5.2; derivation reproduced at `spec/OPERATIONAL_SEMANTICS.md` §4.19 |
 | heuristic search outcome (a bounded or sampled survivor or witness search; **admitted 2026-11-11**, as a dated note on the current ordinal) | `probabilistic` | consumer searches: the enumeration fallback of `strict_improvement_feasible` and the planner's bounded sector search | included as a record about the search only; licenses no endpoint and never upgrades `unavailable` | `empirical` (`proved` when a union bound is derived) | *Admission (2026-11-11)* above; `machine/priced_calculus.py` `heuristic_outcome` |
 | per-state distance lower bound or equality through a checked certificate (**Introduced in:** `stdCSS-3` candidate; admitted to it 2026-11-11) | `lower-bound` or `equality`, on a per-state atomic judgment | none: keyed to a state, a property, and a sector (`OPERATIONAL_SEMANTICS.md` §4.24), never to an operation | admitted to the candidate; carried by the per-state theorems of `lean/CodeCalculus/CertificateInstances.lean` since the mechanized checker landed (2026-11-11), by no consumer field, and by nothing under `stdCSS-2`; ships with the candidate row | `certificate-checked` | *Reserved future status*, *Admission (2026-11-11)*, and *Mechanized checker (2026-11-11)* above; `lean/CodeCalculus/CertificateChecker.lean` is the checker, `machine/certificates.py` the prototype |
-| sector-aware gauging of distance (**Introduced in:** `stdCSS-2`) | lower-bound | `C-ADD-CHECK` | conditional (requires supplied sector minima $w_X,w_Z$ over the surviving logical classes and an evidence reference) | `conditional` | Lemma 18.5, *code-deformation* §5.2; judgment cell in `spec/JUDGMENT_LAYER.md` §2a |
+| sector-aware gauging of distance (**Introduced in:** `stdCSS-2`) | equality (each supplied sector pinned to $w_\sigma$ since 2026-12-11; lower-bound before) | `C-ADD-CHECK` | conditional (requires supplied sector minima $w_X,w_Z$ over the surviving logical classes and an evidence reference) | `conditional` | Lemma 18.5, *code-deformation* §5.2; judgment cell in `spec/JUDGMENT_LAYER.md` §2a; pin `OPERATIONAL_SEMANTICS.md` §4.68 Proposition 19 and §4.84 |
 | direct-sum extinction of distance (**Introduced in:** `stdCSS-2`) | equality | `C-ADD-CHECK` | conditional (requires exact old $d$, a trusted factor distance $d_B>d_A$, and the computed structural side) | `conditional` | Proposition 18.6 + Corollary 18.7, *code-deformation* §5.2; judgment cell in `spec/JUDGMENT_LAYER.md` §2a |
-| newly admitted logical classes in both sectors and their quotient-level transport | definition | `C-DELETE-CHECK` | included | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.39, 2026-11-18; Gate 2 remains unchecked and Lean builds no logical quotient) | proposal §7.2; derivation `spec/OPERATIONAL_SEMANTICS.md` §4.39 (also covers `C-DIRECT-SUM` and `C-ADD-CHECK` quotient exact sequences) |
+| newly admitted logical classes in both sectors and their quotient-level transport | definition | `C-DELETE-CHECK` | included | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.39, 2026-11-18; Gate 2 remains unchecked; Lean builds no quotient type and states the `C-DELETE-CHECK` clause on representatives, `DeleteQuotient.lean`) | proposal §7.2; derivation `spec/OPERATIONAL_SEMANTICS.md` §4.39 (also covers `C-DIRECT-SUM` and `C-ADD-CHECK` quotient exact sequences) |
 | exact unpriced post-deletion values ($d$, $d_X$, $d_Z$) | `unavailable` | `C-DELETE-CHECK` | unavailable under the current inputs | `not-applicable` | proposal §7.2 (scoped by [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2a); `unavailable` follows the non-goals list |
 | full-distance and sector-wise post-deletion price (**Introduced in:** `stdCSS-2` (full-distance half); sector split) | equality | `C-DELETE-CHECK` | conditional on consumer-supplied $w_{\rm del}$ (deleted sector) and $w_{\rm exp}$ (opposite sector) minima; sector-wise $d'_\tau=\min(d_\tau,w_{\mathrm{del}})$, $d'_{\bar\tau}=\min(d_{\bar\tau},w_{\mathrm{exp}})$ | `conditional` | Theorem 12.1 (manuscript Theorem 7), *code-deformation* §4.1; sector split derived at `spec/OPERATIONAL_SEMANTICS.md` §4.19; judgment cell in `JUDGMENT_LAYER.md` §2a |
 | distance non-increase under deletion ($d_X(C')\leq d_X(C)$, $d_Z(C')\leq d_Z(C)$, and $d(C')\leq d(C)$) | `upper-bound` | `C-DELETE-CHECK` | included | `proved` (hand derivations recorded at [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4 and its full-distance consequence, 2026-09-26 and 2026-10-05; mechanized for the exact distance in `ExactDistance.lean`) | proposal §7.2; **corrected 2026-10-08** — the source column read "§6 monotonicity" (disposition §3.4.1). **Revised 2026-10-09:** the bound *is* a consequence of the two sector bounds — $d$ is the derived term $\min(d_X,d_Z)$, which unfolds, so `MIN-ORDER` plus `TRANSITIVITY` derive $d(C')\leq d(C)$ — and both 2026-10-08 reasons ("not a consequence of the two sector bounds"; "needs $d=\min$ as a premise, which instantiation cannot supply") are withdrawn as false (disposition §3.4.1, round 5). The row and §4.5's derivation stay as a redundant registry entry |
 | distance identity under skip ($d_X(C')=d_X(C)$, $d_Z(C')=d_Z(C)$) | `equality` | `C-SKIP` | included | `proved` (definitional; asserted by a schema, not unfolded from the pinned update) | [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) `C-SKIP` card; **added 2026-10-08**, review, so that a chain through `skip` is derivable under L3 `TRANSITIVITY` |
-| exact post-addition distance values | equality | `C-ADD-CHECK` | deferred (bounds only) | `open` | proposal §7.3; the split from post-deletion (`unavailable`) follows the non-goals list: post-deletion is a stated non-goal, post-addition is not |
+| exact unpriced post-addition values ($d$, $d_X$, $d_Z$) | `unavailable` | `C-ADD-CHECK` | unavailable under the current inputs (bounds only) | `not-applicable` | proposal §7.3; `unavailable` since 2026-12-11 by maintainer decision (`OPERATIONAL_SEMANTICS.md` §4.84): the parent intervals do not determine the value (witness pair, §4.63); before that the value was recorded `open` |
 | exact post-graft full distance (**Introduced in:** `stdCSS-2`) | equality | `E-GRAFT` | conditional on exposure minimum and coverage guard | `open` (refuted as transcribed for the transition in this repository; the scalar form $d'=\min(d,w_{\mathrm{expose},\bar\tau})$ is false for this transition — only the sector-wise form survives; see `OPERATIONAL_SEMANTICS.md` §4.13, 2026-10-21) | Theorem 28.3, *code-deformation* §9.5; **refuted** for this transition at `OPERATIONAL_SEMANTICS.md` §4.19 (Theorem 28.3) and §4.20 |
 | unpriced graft full-distance non-increase (**Introduced in:** `stdCSS-2`) | upper-bound | `E-GRAFT` | conditional on coverage guard | `open` (refuted as transcribed for the transition in this repository; see `OPERATIONAL_SEMANTICS.md` §4.13, 2026-10-21) | Theorem 28.3, *code-deformation* §9.5; **refuted** for this transition at `OPERATIONAL_SEMANTICS.md` §4.19 (Theorem 28.3) and §4.20 |
 | interval endpoint transport and target decisions (**Introduced in:** `stdCSS-2`) | preservation | in-scope consumer transitions | included in executable consumer; soundness proved under the corrected E-GRAFT rules | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.13, 2026-10-21) | `OBL-PRICED-INTERVAL-SOUNDNESS` |
+| graft lower endpoints: every child distance at least $2$, and the non-spliced sector at least $d_{\bar\tau}-1$ (**admitted** 2026-12-11) | lower-bound | `E-GRAFT` | included (unpriced and priced cells; the coverage guard is a transition premise) | `proved` (hand derivation `OPERATIONAL_SEMANTICS.md` §4.63, Lemma 6 and Proposition 8(3), and §4.84; mechanized over the exact distance, `graftLowerLedger_sound_exact`, `graftPriced_floor_sound_exact`, `CarryTightenings.lean`) | `JUDGMENT_LAYER.md` §2b `E-GRAFT` row; proposal T1 of the carry-optimality design note |
+| puncture upper carry: $d_\sigma(C')\le d_\sigma(C)$ when $d_\sigma(C)\ge2$ (**admitted** 2026-12-11) | upper-bound | `E-PUNCTURE` | included (applied when the carried lower endpoint is at least $2$; also caps the one-minimum hole-price cell) | `proved` (hand derivation `OPERATIONAL_SEMANTICS.md` §4.63, Lemma 11, and §4.84; mechanized over the exact distance, `exactDistance?_puncture_le`, `punctureCapLedger_sound_exact`, `CarryTightenings.lean`) | `JUDGMENT_LAYER.md` §2b `E-PUNCTURE` row; proposal T2; the unconditional carry stays refused (§4.29) |
+| sector-upper closure: $L_{\bar\sigma}>U_d$ gives $d_\sigma\le U_d$ (**admitted** 2026-12-11) | upper-bound | the ledger, after every transport step | included | `proved` (`JUDGMENT_LAYER.md` §8.8 and `OPERATIONAL_SEMANTICS.md` §4.84; mechanized, `closeSectorUppers_sound`, `CarryTightenings.lean`) | proposal T3; exact projection of the meet relation (§4.63, (F4)) |
 | Gate 6 extension structural effects (**Introduced in:** `stdCSS-2`, 2026-10-23; `E-SPLIT` 2026-11-25) | equality | `P-REBASE` ($n,k,d_X,d_Z,d$ span-exact), `E-PEEL` ($n$ exact; $k'=k$ exactly), `E-PUNCTURE` ($n$ exact; $k'=k-1+t_X+t_Z$), `E-EXTEND` ($n'=n+|\Delta|$, $k'=k+|\Delta|-s_X-s_Z$), `E-LOCAL-HADAMARD` ($T=Q$: $n,k,w$ exact; $d_X'=d_Z$, $d_Z'=d_X$, $d'=d$. Split subset, 2026-11-26: $n,k$ exact; $d'=d$; $d_X'=\min(d_Z(C_T),d_X(C_{Q\setminus T}))$, $d_Z'=\min(d_X(C_T),d_Z(C_{Q\setminus T}))$), `E-SPLIT` ($n'=n$, $k'=k+|R|=k(C'\vert_A)+k(C'\vert_B)$, $w'\le w$, $r'\le r$, separated at $Q_A$; unpriced $d_\sigma'\le d_\sigma$, exact unpriced `unavailable`; priced block-interval cell `conditional`) | included | `proved` (hand derivations `spec/OPERATIONAL_SEMANTICS.md` §4.26–§4.30, 2026-10-23; §4.27(b), 2026-11-26; `E-SPLIT` §4.48, 2026-11-25, plus Lean `SplitCommand.lean`) | the typed transitions and their §2 blocks; evidence, not machine-checked beyond the listed Lean modules |
 | post-peel/puncture/extend distance rules for the touched sectors | `equality` | `E-PEEL`, `E-PUNCTURE`, `E-EXTEND` ($\Delta\neq\varnothing$) | refuted for the candidate exact carry (§4.28/§4.29). For `E-PEEL` the two sector relations are exact with a price, $d_\tau'=w_{\mathrm{avoid},\tau}(q)$ and $d_{\bar\tau}'=\min(d_{\bar\tau},w_{\mathrm{expose},\bar\tau}(q))$ (§4.28, 2026-11-10), so unpriced $d_\tau'\ge d_\tau$ and $d_{\bar\tau}-1\le d_{\bar\tau}'\le d_{\bar\tau}$ carry and the two price cells are admitted (after the earlier carries), and under $e_q\in S_\tau$ every interval carries exactly (§4.61, 2026-12-03); for `E-PUNCTURE` the reduction to deletions plus a free-qubit removal is recorded (§4.29), no unpriced endpoint carries in either direction, and one price cell takes the two minima of the reduction as supplied inputs (2026-11-28); for `E-EXTEND` ($\Delta\neq\varnothing$) no bound is licensed (§4.30) | `E-PEEL`: `conditional` (price cells) over `proved` carries, and `proved` (hand derivation, §4.61) for the exact carry under $e_q\in S_\tau$; `E-PUNCTURE`: `conditional` (price cell), with the unpriced carry `open`; `E-EXTEND`: `open` (refuted as transcribed; see `OPERATIONAL_SEMANTICS.md` §4.29/§4.30) | `JUDGMENT_LAYER.md` §2a, §2f |
-| structural-fact persistence through sequences | preservation | `C-SEQUENCE` | included | `proved` (hand derivations `spec/OPERATIONAL_SEMANTICS.md` §4.7, §4.11, §4.15, §4.21, §4.22, §4.37; reconciled 2026-11-18; mixed opposite-polarity exact-quantity distance chains remain `open`, and claims referencing deleted generators remain `unavailable`) | proposal §7.4; `OBL-JUDGMENT-TRANSPORT` (§4.11), `OBL-WELL-FORMEDNESS-PRESERVATION` (§4.7), `OBL-ORDER-INDEPENDENT-DELETION` (§4.15), `OBL-LOCALITY-TRANSPORT` (§4.21), `OBL-TANNER-CONNECTIVITY-TRANSPORT` (§4.22), §4.37 |
+| structural-fact persistence through sequences | preservation | `C-SEQUENCE` | included | `proved` (hand derivations `spec/OPERATIONAL_SEMANTICS.md` §4.7, §4.11, §4.15, §4.21, §4.22, §4.37; reconciled 2026-11-18; mixed opposite-polarity exact-quantity distance chains settled by §4.65, 2026-12-09, as `false` for the shape-only composite and `not derivable` in L3, and claims referencing deleted generators remain `unavailable`) | proposal §7.4; `OBL-JUDGMENT-TRANSPORT` (§4.11), `OBL-WELL-FORMEDNESS-PRESERVATION` (§4.7), `OBL-ORDER-INDEPENDENT-DELETION` (§4.15), `OBL-LOCALITY-TRANSPORT` (§4.21), `OBL-TANNER-CONNECTIVITY-TRANSPORT` (§4.22), §4.37 |
 | transport of claims referencing deleted generators | `unavailable` | `C-SEQUENCE` | unavailable | `not-applicable` | proposal §4 |
 | certificate, interface, metric, and logical-witness judgments | (various) | all | partly defined: the **interaction-radius** metric judgment is included, and so are the frame-reading gate predicates that read the logical-witness field as a supplied frame (row below, `stdCSS-3` / `v0.3.2`); certificate and interface judgments, and every other logical-witness judgment, remain not-yet-defined (future $\Pi$ data) | `not-applicable` | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2 (property inventory); [`CLAIMS.md`](CLAIMS.md) property inventory (certificate, interface, logical-witness rows, not-yet-defined) |
 | support-sensitive predicates under rebasing | (various) | `P-REBASE` | not-yet-defined | `not-applicable` | `spec/TAXONOMY.md` §1.4 |
@@ -2189,7 +2432,12 @@ claim shapes and predicates from the proposal §5–§6 assertion language.
 | frame-reading gate predicates: frame-sector preservation $\mathsf{preserves}_U(C \mid F)$, logical action on a frame sector $\mathsf{phase}_U(C \mid F) = z$, logical action by conjugation $\mathsf{image}_U(C; e) \equiv P$, and addressability $\mathsf{addresses}_U(C; F, A)$, with $F$ the logical-witness field read as a frame (CSS display; **Introduced in:** `stdCSS-3` / `v0.3.2`) | `preservation` | `C-SKIP`, `C-ADD-CHECK` (Rows C and D under $\mathcal{S}_F(C) \subseteq \mathcal{S}_{F'}(C')$, Row C by the eigenvalue condition of Corollary 9.1; Row E for kept entries; Row F iff the $\mathsf{preserves}_U$ test at $s$), `C-DIRECT-SUM` (supported on one summand), `C-SEQUENCE` (`C-DELETE-CHECK`, and `C-ADD-CHECK` with a consistent transported frame but without the inclusion for Rows C and D: does not carry, `false`; `C-ADD-CHECK` with a transported frame not consistent on the child: Rows C and D `not yet defined`) | included for CSS displays, decided for rational angles $\theta_j \in \pi\mathbb{Q}$ (`not yet defined` as a decision for other angles); the frame is a supplied parameter, not state data, and no operation identifier is minted; the conjugation image for targets other than $\pm f_e$ at angles not all $\pi/4$ is `open`; no pairing of entries into logical qubits is defined | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.37, Lemmas 5–11, 2026-11-26) | arXiv 2610.17612 Theorem 1 and its §§IV.4.3, IV.4.5 (eigenvalue condition, logical action, addressability), re-derived for CSS displays at `spec/OPERATIONAL_SEMANTICS.md` §4.37; carry cells in `spec/JUDGMENT_LAYER.md` §2 and §2h Rows C–F; frame reading in `spec/STATE_MODEL.md` §1a |
 | equal-syndrome generator weight floor ($\omega(C) \ge \lceil d(C)/2 \rceil$; **Introduced in:** `stdCSS-3` / `v0.3.0`) | `lower-bound` (`weakening` carry shape: $\omega \ge \lceil L_d/2 \rceil$ re-read from the full-distance lower endpoint $L_d$ at each state, never substituted from the parent) | `C-SKIP`, `C-ADD-CHECK`, `C-DELETE-CHECK`, `C-DIRECT-SUM`, `C-SEQUENCE` | included | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.37, 2026-11-18) | arXiv 2610.17612 Corollary 2; derived for CSS displays at `spec/OPERATIONAL_SEMANTICS.md` §4.37 and `GATE_REALIZATION_ROWS.md` §3; carry cells and weakening schema in `spec/JUDGMENT_LAYER.md` §2, §2h, and §7.2 |
 | family-level one-shot level-map transport ($k' = k$, $n(\bar\Gamma(C)) > m \cdot n(C)$ per application of $\bar\Gamma$, RG failure-probability `upper-bound` ceiling over $\ell$ levels, amplified distance `unavailable`; **Introduced in:** `stdCSS-3` / `v0.3.0`) | `equality` ($k$), `upper-bound` (RG failure probability and check-weight bounds, scoped as a decoder/noise quantity rather than a §7.1 property), and `unavailable` (amplified distance lower bound) | none (family-level transport rule; no taxonomy operation ID minted) | conditional on Hypotheses 102–103, Lemma 118 ($H_Q(\bar\Gamma) \cong H_Q(C)$), Theorem 81 Eq. (1) (in $\ell$), and Remark 39 seed local triviality (`SCOPE.md` §3–§4) | `conditional` (imported framework hypotheses; finite-seed `bar Gamma` probes separated as `empirical`) | arXiv:2610.02137v1 (Appendix A Defs. 104/106/111/113/116, Lemmas 117–118; Theorem 81 Eq. (1); Remark 39); judgment cells in `spec/JUDGMENT_LAYER.md` §2j; design note and probe separation in `the one-shot level-map transport note` |
-| existence of a fixed-point-free ZX duality ($\pi$ with $\pi(S_X) = S_Z$) | (various) | — | not-yet-defined (extended-state layer) | `not-applicable` | [`spec/TAXONOMY.md`](TAXONOMY.md) §4.3 |
+| homotopy-transport sector lower bounds ($d_Z(B)\ge\lceil d_Z(A)/\mathrm{cw}(f_1)\rceil$ and $d_X(B)\ge\lceil d_X(A)/\mathrm{rw}(g_1)\rceil$ from Lemma 2 data; $d_\tau(B)\ge\lceil d_\tau(A)/\mathrm{cw}(L)\rceil$ from a Lemma 1 map; **admitted** 2026-12-13) | `lower-bound` | none (a certificate judgment on a target ledger; no taxonomy operation ID minted, no state moved) | conditional on sourced reference lower bounds $\ell_{A,\sigma}\le d_\sigma(A)$ per supplied sector; the premise (Lemma 1 kernel test or the three Lemma 2 identities) and both weights are recomputed by the consumer, never trusted; upper endpoints never transport | `conditional` | hand derivations [`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §4.99 (Lemmas 1–2; the reviewer counterexample refuting the $\mathrm{cw}(f_1)$ $X$-sector rule, recorded `false`); judgment cell [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2p; obligation `OBL-HOMOTOPY-TRANSPORT`; design record: the homotopy distance-transport design note (not shipped) |
+| existence of a fixed-point-free ZX duality ($\pi$ with $\pi(S_X) = S_Z$) | (various) | — | not-yet-defined: `shalve(π)` checks a supplied $\pi$ as a premise, and no judgment states that some $\pi$ exists | `not-applicable` | [`spec/TAXONOMY.md`](TAXONOMY.md) §4.3 |
+| $n$, $k$ effects and output well-formedness across the sorts (line `stdStab-1`; **Introduced in:** `stdStab-1`, 2026-12-11) | equality | `X-SYMPLECTIC-DOUBLE` ($n' = 2n$, $k' = 2k$), `X-SYMPLECTIC-HALVE` ($n' = n/2$, $k' = k/2$) | included | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.83; Lean `StabilizerSort.lean`, `SymplecticHalving.lean`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o |
+| distance bounds across the sorts (line `stdStab-1`) | `lower-bound`, `upper-bound` | `X-SYMPLECTIC-DOUBLE` ($d \le d_\sigma' \le 2d$), `X-SYMPLECTIC-HALVE` ($\lceil d_\sigma/2 \rceil \le d' \le d_\sigma$, $d_X = d_Z$ on the parent) | included | `proved` (hand derivation §4.83; Lean); interval soundness of the cross-sort rules `proved` (§4.92 (10), (11); Lean `sdouble_interval_sound`, `shalve_interval_sound`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o |
+| $n$, $k$ effects and output well-formedness of the stabilizer-sort kernel (line `stdStab-1`; admitted 2026-12-11) | equality | `C-SKIP`, `C-DELETE-CHECK` ($k' = k + 1$), `C-ADD-CHECK` ($k = k' + 1$), `C-DIRECT-SUM` ($n$, $k$ additive), each on the stabilizer sort | included | `proved` (hand derivation §4.92 (1)–(4); Lean `StabilizerKernel.lean`) | [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2o |
+| sector distance $d_X$, $d_Z$ of a stabilizer-sort state | — | — | malformed (not an outcome): $d_X$, $d_Z$ are not properties of the stabilizer sort | `not-applicable` | [`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10 |
 | logical dimension of a group cover of a two-block code ($k' \ge k$, equality exactly when the kernel generators $1 + g$ lie in $(a', b')$; for odd $l$, $m$, $s$, $k' = k + 2\lvert\Delta Z\rvert$; **Introduced in:** 2026-12-03) | equality | `L-GROUP-ALGEBRA` on a cover $G' \to G$ | included | `proved` (hand derivation `spec/OPERATIONAL_SEMANTICS.md` §4.60; evidence `machine/experiments/group_cover_k.py`) | [`spec/TAXONOMY.md`](TAXONOMY.md) §3.8a, *Specialization note: group covers* |
 | distance doubling of a $k$-preserving free $\mathbb{Z}_2$ cover under floor conditions on the base | equality | `L-GROUP-ALGEBRA` on $\mathbb{Z}_{2l} \times \mathbb{Z}_m$ | not-yet-defined (the floor conditions have no typed statement) | `open` | [`spec/TAXONOMY.md`](TAXONOMY.md) §2.16 |
 
@@ -2225,29 +2473,28 @@ not-yet-defined. The record's transport claim has since been narrowed to
 stabilizer supports only; the dependency
 remains open, pending definition of the logical-witness field, which is
 future-$\Pi$ data and not MVP state data
-([`STATE_MODEL.md`](STATE_MODEL.md) §1). The design-level type sketch lives in the
-superseded
-CONTEXT_FIELD_INVENTORY.md
-§4.1, retained as provenance; the updated future-$\Pi$ sketch is in
+([`STATE_MODEL.md`](STATE_MODEL.md) §1). The design-level type sketch was first written in a
+superseded internal inventory of context fields; the updated future-$\Pi$ sketch is in
 [`STATE_MODEL.md`](STATE_MODEL.md) §1/§1a. Since `P-RELABEL` became a command
 (2026-11-27), the consumer carries each distance witness along $\sigma$ and
 revalidates it in the child (`JUDGMENT_LAYER.md` §2n). That is ledger data,
 not the logical-witness field, so this dependency is unchanged.
 
-*(Intentional provenance: `CONTEXT_FIELD_INVENTORY.md` is superseded; the type sketch above is a design proposal, not a normative
-definition. Citation retained for the historical record; not a normative
-dependency.)*
+*(The type sketch above is a design proposal, not a normative
+definition.)*
 
 **Note.** A `not-yet-defined` slot is recorded for the
-applicability judgment of the deferred `X-SYMPLECTIC-HALVE` record: whether a
-presented CSS state admits a fixed-point-free qubit involution $\pi$ with
-$\pi(S_X) = S_Z$ (a ZX duality of the parent). This is a decidable
+existence judgment behind `X-SYMPLECTIC-HALVE`: whether a presented CSS state
+admits some fixed-point-free qubit involution $\pi$ with $\pi(S_X) = S_Z$ (a
+ZX duality of the parent). Since 2026-12-11 the halving is admitted on line
+`stdStab-1`, and its premise checks a *supplied* $\pi$; the existence of one
+is still not a judgment. This is a decidable
 linear-algebra property of the state, but no proposition for it is formulable
 in the MVP assertion language, so the row is `not-yet-defined`, not
 `unavailable` — nothing is deliberately underivable here; the predicate simply
-does not exist yet (Outcome vocabulary below). The judgment would become
-load-bearing only if the extended-state extension enters at Gate 6;
-no transition, obligation, or fixture changes now.
+does not exist yet (Outcome vocabulary below). The admitted halving does not
+need it: a caller supplies $\pi$, and a wrong $\pi$ is an inapplicable
+transition.
 
 ## Outcome vocabulary
 
@@ -2296,15 +2543,11 @@ schema.
 are settled: `unavailable` attaches to evaluations, not to states, and
 `certificate-checked` attaches to per-state atomic judgments, never to an
 operation contract. The wording above is updated in place; the
-worked-example record is at
-WORKED_EXAMPLES.md `W13`.
+worked-example record is fixture `W13`.
 
-*(Intentional provenance: `WORKED_EXAMPLES.md` is superseded; no
-clean successor in `spec/` for this worked-example record. The instance is
-retained as fixture `W13` in `machine/fixtures/mvp_fixtures.json`; the
+*(Fixture `W13` is in `machine/fixtures/mvp_fixtures.json`; its
 judgment-transport half is recorded at `spec/JUDGMENT_LAYER.md` §4 and
-`spec/OPERATIONAL_SEMANTICS.md` §4.11. Citation retained for the historical
-record; not a normative dependency.)*
+`spec/OPERATIONAL_SEMANTICS.md` §4.11.)*
 
 **Review finding (a red-team review, 2026-09-25) — dispositioned.** **A red-team finding** held that the four labels are
 not four disjoint semantic outcomes — `unavailable` is a subset of underivable
@@ -2321,15 +2564,10 @@ paragraph above now says. Two further conditions travel with it: every
 bare not-derivable label is recorded until the general derivation system is
 fixed (Gate 5), which is why `W13` contains none. See that review, and the
 matching records in `spec/JUDGMENT_LAYER.md` and
-`spec/OPERATIONAL_SEMANTICS.md`, and `WORKED_EXAMPLES.md` `W13`.
+`spec/OPERATIONAL_SEMANTICS.md`, and fixture `W13`.
 
-WORKED_EXAMPLES.md `W13` exhibits all four labels on a
+Fixture `W13` exhibits all four labels on a
 single state, one per claim and each with its scope.
-
-*(Intentional provenance: see the note above — `WORKED_EXAMPLES.md` is
-superseded and the instance is retained as fixture `W13` in
-`machine/fixtures/mvp_fixtures.json`; the citations above are historical
-record, not normative dependencies.)*
 
 ---
 
@@ -2382,12 +2620,12 @@ The initial calculus should develop contracts in this order:
 | `A-PRODUCT` | Algebraic product of code-level objects | `state-sound` (promoted 2026-12-02; admitted 2026-11-11) |
 | `A-CONCAT` | Concatenation | `state-sound` (promoted 2026-12-02; admitted 2026-11-11; the tower price provider is separate) |
 | `A-QUOTIENT` | Quotient and subspace transformation | `state-sound` for the CSS-preserving instance (promoted 2026-12-02; admitted 2026-11-27: expression constructor `quotient(e; α)`, §4.58; structural cells $n$, $k$, $w$, $r$, $\kappa$ in `JUDGMENT_LAYER.md` §2g); the transfer-theorem cell of §2i stays a conditional slot; the general record stays at rung 1 |
-| `X-SYMPLECTIC-DOUBLE` | Symplectic doubling | `taxonomy-only` |
-| `X-SYMPLECTIC-HALVE` | Symplectic halving | `taxonomy-only` |
+| `X-SYMPLECTIC-DOUBLE` | Symplectic doubling | `contract-proved` on line `stdStab-1` (admitted and `state-sound` 2026-12-11; `contract-proved` 2026-12-13, under the §4.101.2 restrictions) |
+| `X-SYMPLECTIC-HALVE` | Symplectic halving | `contract-proved` on line `stdStab-1` (admitted and `state-sound` 2026-12-11; `contract-proved` 2026-12-13, under the §4.101.2 restrictions) |
 | `X-SUBSYSTEM` | Subsystem-code deformation | `taxonomy-only` |
 | `X-GAUGE-FIX` | Gauge fixing | `taxonomy-only` |
 | `X-LOCAL-CLIFFORD` | Local/block-Clifford conjugation | `taxonomy-only` |
-| `X-DRESSED-QUOTIENT` | Dressed quotient | `taxonomy-only` |
+| `X-DRESSED-QUOTIENT` | Dressed quotient | `taxonomy-only` (split off the `stdStab-1` work and tracked separately, 2026-12-11) |
 | `X-WEIGHT-REDUCTION` | Weight reduction to subsystem codes | `taxonomy-only` |
 | `X-GAUGING` | Commuting-check gauging | `taxonomy-only` |
 | `X-EAQLRC` | Entanglement-assisted locally recoverable codes | `taxonomy-only` |
@@ -2400,8 +2638,9 @@ axiomatic. Ten of the fifteen (`L-HGP`, `L-LIFTED`, `L-GROUP-ALGEBRA`,
 `A-CONCAT`, `L-BALANCED`, `L-TANNER`, `L-TILE`, `A-PRODUCT`, `A-DOUBLE`,
 `L-NESTED-CSS`) were subsequently admitted as `transition-defined` expression
 constructors (2026-11-11/13); `A-QUOTIENT` followed for its CSS-preserving
-instance on 2026-11-27, and the `X-*` extended-state entries
-remain at `taxonomy-only`.
+instance on 2026-11-27. Of the `X-*` extended-state entries,
+`X-SYMPLECTIC-DOUBLE` and `X-SYMPLECTIC-HALVE` are admitted on line
+`stdStab-1` (2026-12-11), at `contract-proved` since 2026-12-13; the others remain at `taxonomy-only`.
 
 The initial five contracts test the schema against the planning kernel. Their
 records were completed for Gate 0 on 2026-10-27 (rung 5, `contract-stated`) and

@@ -1,5 +1,6 @@
 import CodeCalculus.Gate6Exact
 import CodeCalculus.Refinement
+import CodeCalculus.EvalWellFormedness
 
 namespace CodeCalculus
 
@@ -476,7 +477,7 @@ theorem priced_interval_soundness_exact (H : Hyp) :
   priced_interval_soundness exactDist exactDist_full exactDist_k0
     (fun _ _ _ _ h => exactDist_delete h)
     (fun _ _ _ _ _ h => exactDist_add h)
-    (fun _ _ _ _ _ hwf h => exactDist_graft_relations hwf h) H
+    (fun _ _ _ _ _ hwf h => exactDist_graft_relations hwf h) evalPreservesWF H
 
 /-- The priced deletion cell for the exact distance, conditional only on the
     price being the one `DeletionPriceTrue` defines. -/

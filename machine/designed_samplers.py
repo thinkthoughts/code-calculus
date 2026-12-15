@@ -33,6 +33,7 @@ verifier. Search control only.
 
 import itertools
 
+from machine.connectivity import board_connected
 from machine.constructor_samplers import ConstructorSource
 from machine.constructors import construct
 from machine.intervals import DistanceLedger
@@ -197,12 +198,13 @@ DESIGNED = {
 }
 
 
-def designed_source(name, sizes, board_entries):
-    """The `ConstructorSource` for a name in `DESIGNED`."""
+def designed_source(name, sizes, board_entries, **kwargs):
+    """The `ConstructorSource` for a name in `DESIGNED`; ``kwargs`` go to it."""
     if name not in DESIGNED:
         raise Malformed("no designed sampler named %s" % name)
     constructor, sample = DESIGNED[name]
-    return ConstructorSource(constructor, sizes, board_entries, sample=sample, name=name)
+    return ConstructorSource(constructor, sizes, board_entries, sample=sample, name=name,
+                             **kwargs)
 
 
 # -- group covers of two-block codes -----------------------------------------------
@@ -240,16 +242,27 @@ class TwoBlockLiftSource:
     ``Z_l x Z_m``, each cyclic factor is doubled in turn and every exponent
     lifted to ``e`` or ``e + l``. Each lift is a degree-2 group cover of the
     kept code, which is its image under the quotient of the doubled factor;
-    covers above ``max_n`` qubits are skipped.
+    covers above ``max_n`` qubits, with ``k = 0``, or that fail the board's
+    connectivity rule (`connectivity.board_connected`, the rule
+    `FrontierSearch.evaluate` applies) are skipped, so they take none of the
+    round's budget; `diagnostics` counts each reason.
     """
 
     name = "L-GROUP-ALGEBRA/lift"
+    # `machine.search_checkpoint`
+    checkpoint_attrs = ("queue", "done", "seen", "counts")
 
     def __init__(self, *, max_n=700):
         self.max_n = max_n
         self.queue = []
         self.done = set()
         self.seen = set()
+        self.counts = {"refused": 0, "k_zero": 0, "too_large": 0, "disconnected": 0,
+                       "proposed": 0}
+
+    def diagnostics(self):
+        """Counts of the lifts built, by why each was or was not proposed."""
+        return dict(self.counts, queued=len(self.queue))
 
     def _enqueue(self, beam):
         for entry in beam:
@@ -277,10 +290,19 @@ class TwoBlockLiftSource:
             try:
                 result = construct(spec)
             except (Malformed, NoDerivation, ValueError, IndexError, KeyError, TypeError):
+                self.counts["refused"] += 1
                 continue
             state = result["state"]
-            if state.k() < 1 or state.n() > self.max_n:
+            if state.k() < 1:
+                self.counts["k_zero"] += 1
                 continue
+            if state.n() > self.max_n:
+                self.counts["too_large"] += 1
+                continue
+            if not board_connected(state):
+                self.counts["disconnected"] += 1
+                continue
+            self.counts["proposed"] += 1
             out.append({"source": self.name, "state": state,
                         "ledger": DistanceLedger.for_constructed(state),
                         "n": state.n(), "k": state.k(), "symmetry": result.get("symmetry"),

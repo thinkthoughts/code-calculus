@@ -65,9 +65,14 @@ read:
    release adding a new rule could close a gap that today's refutation reports.
 2. **Decidability is instance-specific.** A failing search is a valid witness
    only when the search is guaranteed to terminate. Here it terminates because
-   the schema conditions and finite field memberships are decidable, though
-   termination must be argued for the concrete rule set rather than assumed in
-   general.
+   the schema conditions and finite field memberships are decidable. The
+   argument is supplied in Lean for the current rule system
+   ([`lean/CodeCalculus/GenCover.lean`](../lean/CodeCalculus/GenCover.lean),
+   [`lean/CodeCalculus/DecoupleStep.lean`](../lean/CodeCalculus/DecoupleStep.lean),
+   [`lean/CodeCalculus/DecoupleDecision.lean`](../lean/CodeCalculus/DecoupleDecision.lean)),
+   on every chain, with no hypothesis, so the `W13` half is machine-checkable
+   for the current rules. It remains decidability, not completeness: see
+   item 1.
 
 The normative `W13` rules and their Lean mechanization are recorded in
 [`spec/JUDGMENT_LAYER.md`](../spec/JUDGMENT_LAYER.md) and

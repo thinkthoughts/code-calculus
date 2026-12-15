@@ -1,6 +1,7 @@
 import CodeCalculus.FamilyPaths
 import CodeCalculus.Gate6WellFormedness
 import CodeCalculus.SplitHadamard
+import CodeCalculus.EvalWellFormedness
 
 namespace CodeCalculus
 
@@ -75,12 +76,12 @@ theorem exactCond_of_eval {m : Command} {s t : CodeState} (h : Eval m s t) :
         · exact h
         · rw [List.mem_singleton.mp h] at hid
           exact absurd (List.contains_iff_mem.mpr hid) (canonicalMint_fresh s.used)
-  | puncture _ heq _ =>
+  | puncture _ heq =>
       intro _
       subst heq
       exact ⟨fun _ h => h, fun _ h hn => absurd h hn,
         fun r hr _ => (List.mem_filter.mp hr).1⟩
-  | @extend delta adds s s' _ heq _ _ =>
+  | @extend delta adds s s' _ heq _ =>
       intro hm
       have hadds : adds = [] := hm.2
       subst hadds
@@ -95,11 +96,11 @@ theorem exactCond_of_eval {m : Command} {s t : CodeState} (h : Eval m s t) :
         rw [List.append_nil] at hr'
         exact hr'
   | graft _ _ _ _ _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | rebase _ _ _ _ _ => intro hm; exact False.elim hm
-  | hadamard _ _ _ => intro hm; exact False.elim hm
-  | hadamardSplit _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | peel _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | cnotSwap _ _ _ => intro hm; exact False.elim hm
+  | rebase _ _ _ _ => intro hm; exact False.elim hm
+  | hadamard _ _ => intro hm; exact False.elim hm
+  | hadamardSplit _ _ _ _ => intro hm; exact False.elim hm
+  | peel _ _ _ _ _ => intro hm; exact False.elim hm
+  | cnotSwap _ _ => intro hm; exact False.elim hm
   | split _ _ _ _ _ _ => intro hm; exact False.elim hm
   | relabel _ _ => intro hm; exact False.elim hm
   | decouple _ _ _ _ _ _ => intro hm; exact False.elim hm
@@ -313,7 +314,7 @@ theorem extend_one (s : CodeState) (q : Nat) (hwf : EncodingWellFormed s) (hq : 
   have hst : (⟨sortNat ((s.Q ++ [q]).eraseDups), s.rows, s.used⟩ : CodeState) =
       extendState s [q] [] := by
     simp [extendState, extendMintedRows, mintFresh]
-  exact ⟨_, hmem, Eval.extend hok hst hwf1 (fun _ h => by cases h), hwf1⟩
+  exact ⟨_, hmem, Eval.extend hok hst (fun _ h => by cases h), hwf1⟩
 
 /-- Mint one identifier and retire it: extend by a scratch qubit, add the
     `X`-check on it, and puncture it. Namespace and rows are unchanged as

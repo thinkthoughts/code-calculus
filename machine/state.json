@@ -1,5 +1,5 @@
 {
-  "$comment": "State encoding, transcribed from spec/REPRESENTATION.md and spec/STATE_MODEL.md. Prose wins on disagreement.",
+  "$comment": "State encoding, transcribed from spec/REPRESENTATION.md and spec/STATE_MODEL.md. Prose wins on disagreement. On line stdStab-1 every key below except `stabilizer_sort` describes the CSS sort; `stabilizer_sort` transcribes spec/STATE_MODEL.md section 7.",
   "_meta": {
     "source_of_truth": [
       "spec/REPRESENTATION.md",
@@ -379,6 +379,34 @@
       "used": "the minted identifiers",
       "authority": "spec/STATE_MODEL.md section 4 and spec/OPERATIONAL_SEMANTICS.md section 2 (L-CLIFFORD-IMAGE card) and section 4.55",
       "source": "spec/STATE_MODEL.md \u00a74"
+    },
+    "X-SYMPLECTIC-DOUBLE": {
+      "Q": "fresh 0..2n-1: position i < n the X copy of qubit i, position n+i its Z copy",
+      "rows": "the retained display of the natural rows: X rows the parent's Pauli vectors (x|z), Z rows their swaps (z|x); the output is a CSS-sort state",
+      "ids": "parent identifiers retired; mint canonically over the parent's used",
+      "authority": "spec/STATE_MODEL.md sections 4 and 7.5 and spec/OPERATIONAL_SEMANTICS.md section 2 (Cross-sort rules)"
+    },
+    "X-SYMPLECTIC-HALVE": {
+      "Q": "fresh 0..n-1, n = |Q|/2, qubit i the i-th pair of the ordered halving data",
+      "rows": "one Pauli row per parent X row of the parent relabeled to the paired order, in display order: X support the first half, Z support the second half; the parent's Z rows have no image; the output is a stabilizer-sort state",
+      "ids": "parent identifiers retired; mint canonically over the parent's used",
+      "authority": "spec/STATE_MODEL.md sections 4 and 7.5 and spec/OPERATIONAL_SEMANTICS.md section 2 (Cross-sort rules)"
     }
+  },
+  "stabilizer_sort": {
+    "line": "stdStab-1 (spec/VERSIONING.md section 4.3)",
+    "authority": "spec/STATE_MODEL.md section 7",
+    "state": "T = (Q, S, pres, used): Q a finite qubit namespace; pres the displayed rows (id, x, z), x and z supports in Q read as a Pauli operator up to phase; S the span of the row vectors (x | z), definitional; used every identifier ever minted, over the fixed enumeration of I3",
+    "signs": "none: the sort is signless; a display of m rows denotes every one of the 2^m signed groups with those pairs (spec/REPRESENTATION.md section 4, Phases)",
+    "invariants": {
+      "J1": "every two displayed rows have even symplectic form (isotropy)",
+      "J2": "each displayed row vector is outside the span of the other displayed row vectors",
+      "J3": "identifier discipline and canonical mint, as I3",
+      "J4": "Q repeat-free; each support sorted, repeat-free and inside Q; each row one Pauli pair",
+      "J5": "valid provenance, as I5"
+    },
+    "equality": "identical Q, identical labeled rows and identical used",
+    "derived": "n = |Q|; k = n - dim S; w the largest Pauli weight of a displayed row; d the least Pauli weight of a logical (+inf if none); d_X and d_Z are not properties of this sort, and a claim of either is malformed",
+    "entered_and_left_by": "only X-SYMPLECTIC-HALVE (CSS -> stabilizer) and X-SYMPLECTIC-DOUBLE (stabilizer -> CSS); the stabilizer-sort kernel (C-SKIP, C-DELETE-CHECK, C-ADD-CHECK, C-DIRECT-SUM on the stabilizer sort, spec/OPERATIONAL_SEMANTICS.md section 2) stays on the stabilizer sort and is admitted on line stdStab-1 (maintainer decision of 2026-12-11)"
   }
 }

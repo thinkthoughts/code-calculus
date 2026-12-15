@@ -1,6 +1,7 @@
 import CodeCalculus.Soundness
 import CodeCalculus.KernelObligations
 import CodeCalculus.ExactDistance
+import CodeCalculus.EvalWellFormedness
 
 namespace CodeCalculus
 

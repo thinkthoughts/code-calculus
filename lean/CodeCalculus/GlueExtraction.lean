@@ -2,6 +2,7 @@ import CodeCalculus.AdmissibleSeamFamily
 import CodeCalculus.WitnessFields
 import CodeCalculus.Gate6Exact
 import CodeCalculus.PricedExact
+import CodeCalculus.EvalWellFormedness
 
 /-!
 # `E-GLUE`: extracted Theorem 4 / Claim 7.4 derivation and transition equivalence
@@ -59,35 +60,13 @@ namespace CodeCalculus
 
 /-! ## 1. Transition equivalence (`EvalExpr.glue` ↔ `glueCommand`) and state soundness -/
 
-/-- Iterative addition of seam checks to a state, matching `glueCommand`. -/
-def addSeamStates (s : CodeState) : List (Sector × List Nat) → CodeState
-  | [] => s
-  | (σ, sup) :: rest => addSeamStates (addState s σ sup) rest
-
 /-- `glueCommand` uses only `skip`, `addStab`, and `seq`, so it is graft-free. -/
 theorem glueCommand_graftFree : ∀ seams : List (Sector × List Nat), GraftFree (glueCommand seams)
   | [] => trivial
   | (_, _) :: rest => ⟨trivial, glueCommand_graftFree rest⟩
 
-theorem addSeamStates_eq : ∀ (seams : List (Sector × List Nat)) (s : CodeState),
-    addSeamStates s seams =
-      { Q := s.Q
-      , rows := s.rows ++ (seams.zip (mintFresh s.used seams.length)).map
-          (fun (si, id) => ({ id := id, sector := si.1, support := si.2 } : Row))
-      , used := s.used ++ mintFresh s.used seams.length }
-  | [], s => by
-      simp [addSeamStates, mintFresh]
-  | (σ, sup) :: rest, s => by
-      simp only [addSeamStates]
-      rw [addSeamStates_eq rest (addState s σ sup)]
-      simp only [addState, List.length_cons, mintFresh, List.zip_cons_cons, List.map_cons,
-        List.append_assoc, List.singleton_append]
-
-/-- Running `addSeamStates` from `directSumState a b` produces `glueState a b seams`. -/
-theorem addSeamStates_directSum (a b : CodeState) (seams : List (Sector × List Nat)) :
-    addSeamStates (directSumState a b) seams = glueState a b seams := by
-  rw [addSeamStates_eq]
-  rfl
+/- `addSeamStates`, `addSeamStates_eq` and `addSeamStates_directSum` are in
+   `WellFormedness.lean`. -/
 
 /-- Evaluating `glueCommand seams` from `s` lands on `addSeamStates s seams`
     and satisfies the capacity premise for all minted seam identifiers. -/
@@ -134,19 +113,36 @@ theorem wf_glueState_of_eval_glueCommand {a b s' : CodeState}
   rw [eval_glueCommand_eq_glueState h] at hwf'
   exact hwf'
 
+/-- Admissibility read off a step-by-step evaluation of the seam additions. -/
+theorem seamsAdmissible_of_eval_glueCommand :
+    ∀ (seams : List (Sector × List Nat)) {s s' : CodeState},
+      Eval (glueCommand seams) s s' → SeamsAdmissible s seams
+  | [], _, _, _ => trivial
+  | (σ, sup) :: rest, s, s', h => by
+      cases h with
+      | seq h1 h2 =>
+          cases h1 with
+          | add hsub hnd hsort hcomm hspan hs1 _ =>
+              subst hs1
+              exact ⟨⟨hsub, hnd, hsort, hcomm, hspan⟩,
+                seamsAdmissible_of_eval_glueCommand rest h2⟩
+
 /-- Forward direction of the transition equivalence: a `glueCommand` evaluation
-    on `directSumState a b` yields an `EvalExpr.glue` derivation. -/
+    on `directSumState a b` yields an `EvalExpr.glue` derivation. The
+    evaluation of the seam additions carries the seam conditions
+    (`seamsAdmissible_of_eval_glueCommand`); the well-formedness hypotheses
+    are kept so the statement is unchanged for its callers. -/
 theorem evalExpr_glue_of_eval_glueCommand {a b s' : CodeState}
     {seams : List (Sector × List Nat)}
-    (hwfA : EncodingWellFormed a) (hwfB : EncodingWellFormed b)
+    (_hwfA : EncodingWellFormed a) (_hwfB : EncodingWellFormed b)
     (hQ : DisjointList a.Q b.Q) (hU : DisjointList a.used b.used)
     (h : Eval (glueCommand seams) (directSumState a b) s') :
     EvalExpr (StateExpr.glue (StateExpr.base a) (StateExpr.base b) seams) s' := by
   have hcap := (eval_glueCommand_eq_addSeamStates seams h).2
   have heq := eval_glueCommand_eq_glueState h
-  have hwf := wf_glueState_of_eval_glueCommand hwfA hwfB hQ hU h
+  have hseams := seamsAdmissible_of_eval_glueCommand seams h
   subst heq
-  exact EvalExpr.glue hQ hU hwf hcap (EvalExpr.base a) (EvalExpr.base b)
+  exact EvalExpr.glue hQ hU hseams hcap (EvalExpr.base a) (EvalExpr.base b)
 
 /-- Reverse direction (generalized over any well-formed starting state `s`):
     joint well-formedness of `addSeamStates s seams` plus capacity implies the
@@ -255,13 +251,13 @@ theorem evalExpr_glue_iff_evalTerm_glueCommand {a b s' : CodeState}
   constructor
   · intro h
     cases h with
-    | glue hQ hU hwf hcap h1 h2 =>
+    | glue hQ hU hseams hcap h1 h2 =>
         cases h1
         cases h2
         have hwf0 := directSum_wellFormed a b hwfA hwfB hQ hU
         have hwf' : EncodingWellFormed (addSeamStates (directSumState a b) seams) := by
           rw [addSeamStates_directSum]
-          exact hwf
+          exact wf_glueState_of_seamsAdmissible hwfA hwfB hQ hU hseams
         have hcmd := eval_glueCommand_of_wf seams (directSumState a b) hwf0 hwf' hcap
         rw [addSeamStates_directSum] at hcmd
         exact EvalTerm.eval (EvalExpr.directSum hQ hU (EvalExpr.base a) (EvalExpr.base b)) hcmd

@@ -536,7 +536,7 @@
         "steps": "not read"
       },
       "inapplicable_when": "q not in Q; no other premise (I1-I5 hold automatically, \u00a74.29)",
-      "standing": "transition specified (the check-puncturing induced stabilizer update required by TAXONOMY.md \u00a72.8); no unpriced distance rule carries; one conditional cell takes supplied puncture minima (2026-11-28), and geometric hole-punch pricing is blocked on the D2 lower bound ",
+      "standing": "transition specified (the check-puncturing induced stabilizer update required by TAXONOMY.md \u00a72.8); no unpriced exact distance value or lower endpoint carries, and a sector upper endpoint carries when that sector's lower endpoint is at least 2 (OPERATIONAL_SEMANTICS.md \u00a74.63 Lemma 11, admitted 2026-12-11); one conditional cell takes supplied puncture minima (2026-11-28), and geometric hole-punch pricing is blocked on the D2 lower bound ",
       "source": "spec/OPERATIONAL_SEMANTICS.md \u00a74.29"
     },
     {
@@ -610,7 +610,7 @@
         "steps": "not read"
       },
       "inapplicable_when": "A qubit-namespace or identifier collision, or a seam check failing commutation or independence (no derivation). A seam certificate, when supplied, is consumed for admissibility only (JUDGMENT_LAYER.md section 2e): differing move words, or a certificate without an evidence reference, give no derivation.",
-      "standing": "binary-only expression constructor (TERM_LANGUAGE.md sections 1-2, decided 2026-11-18,; no unary command production); contract-stated (rung 5, 2026-11-18,; conditional cell). Output well-formedness follows C-DIRECT-SUM plus seam independence (section 4.31; mechanized wf_glueState_of_eval_glueCommand and evalExpr_glue_iff_evalTerm_glueCommand in GlueExtraction.lean). Both future-Pi fields are defined in full (STATE_MODEL.md section 1a; WitnessFields.lean). CSS-level algebra of the extracted Theorem 4 / claim 7.4 derivation (w_re = +inf, Claim 2 Steps 1 & 3-5, Consequence (iii), refutation, and AdmissibleSeam -> glueField equality and the witness-validated closure of the glueLedger Z upper endpoint) is mechanized in ExactGlue*.lean, LogicalWitness.lean, AdmissibleSeamFamily.lean, Gate6Exact.lean, and GlueExtraction.lean; the geometric implication from planar move-word equality w(c_A) = w(c_B) to AdmissibleSeam remains a recorded substrate gap. The scalar relation d = min(d_A, d_B) is not admitted, and sound admission is discharged (OBL-GATE6-CSS-EXTENSIONS, section 4.32).",
+      "standing": "binary-only expression constructor (TERM_LANGUAGE.md sections 1-2, decided 2026-11-18,; no unary command production); contract-stated (rung 5, 2026-11-18,; conditional cell). Output well-formedness follows C-DIRECT-SUM plus seam independence (section 4.31; mechanized wf_glueState_of_seamsAdmissible in WellFormedness.lean, wf_glueState_of_eval_glueCommand and evalExpr_glue_iff_evalTerm_glueCommand in GlueExtraction.lean); the Lean rule EvalExpr.glue takes the seam_commutation_and_independence premise as SeamsAdmissible and carries no output well-formedness premise (section 4.85, decided 2026-12-11). Both future-Pi fields are defined in full (STATE_MODEL.md section 1a; WitnessFields.lean). CSS-level algebra of the extracted Theorem 4 / claim 7.4 derivation (w_re = +inf, Claim 2 Steps 1 & 3-5, Consequence (iii), refutation, and AdmissibleSeam -> glueField equality and the witness-validated closure of the glueLedger Z upper endpoint) is mechanized in ExactGlue*.lean, LogicalWitness.lean, AdmissibleSeamFamily.lean, Gate6Exact.lean, and GlueExtraction.lean; the geometric implication from planar move-word equality w(c_A) = w(c_B) to AdmissibleSeam remains a recorded substrate gap. The scalar relation d = min(d_A, d_B) is not admitted, and sound admission is discharged (OBL-GATE6-CSS-EXTENSIONS, section 4.32).",
       "source": "spec/OPERATIONAL_SEMANTICS.md \u00a74.31"
     },
     {
@@ -654,7 +654,7 @@
         "used": "the canonically minted identifiers"
       },
       "inapplicable_when": "Malformed input only; every well-typed input evaluates. The trivial group gives L-HGP, and abelian cyclic orders coincide with R = L.",
-      "standing": "transition specified 2026-11-11, generalized to finite nonabelian groups 2026-11-22 and to coset inputs 2026-11-26 (blocks indexed by G/H, n = [G:H] (nA nB + mA mB), L_H(x) R_H(y) = R_H(y) L_H(x); section 4.49, no Lean counterpart), transition-defined; output well-formed by L(x) R(y) = R(y) L(x) over F_2[G] (sections 4.34 and 4.44); n exact, k by rank bookkeeping; no automatic distance rule (JUDGMENT_LAYER.md section 2g)",
+      "standing": "transition specified 2026-11-11, generalized to finite nonabelian groups 2026-11-22 and to coset inputs 2026-11-26 (blocks indexed by G/H, n = [G:H] (nA nB + mA mB), L_H(x) R_H(y) = R_H(y) L_H(x); section 4.49; Lean StateExpr.liftCoset, CosetLift.lean), transition-defined; output well-formed by L(x) R(y) = R(y) L(x) over F_2[G] (sections 4.34 and 4.44); n exact, k by rank bookkeeping; no automatic distance rule (JUDGMENT_LAYER.md section 2g)",
       "source": "spec/OPERATIONAL_SEMANTICS.md \u00a7L-LIFTED"
     },
     {
@@ -1300,6 +1300,58 @@
       "inapplicable_when": "A non-free action, a row space that is not G-invariant, a sector-swapping or sector-mixing single-qubit Clifford, or projected rows that do not commute give no derivation.",
       "standing": "admitted 2026-11-27, transition-defined, CSS-preserving instance only; output well-formed; n = |Q|/|G| exact; k by rank bookkeeping; w' <= w; no distance rule (the JUDGMENT_LAYER.md section 2i transfer slot stays conditional)",
       "source": "spec/OPERATIONAL_SEMANTICS.md \u00a7A-QUOTIENT"
+    },
+    {
+      "id": "X-SYMPLECTIC-DOUBLE",
+      "form": "XEval(sdouble, T, C') (line stdStab-1; stabilizer sort -> CSS sort)",
+      "premises": [
+        {
+          "predicate": "stabilizer_well_formed",
+          "formula": "T satisfies J1-J5 (spec/STATE_MODEL.md section 7.2)"
+        },
+        {
+          "predicate": "mint_capacity",
+          "formula": "2m canonical mints over used(T) lie in the identifier namespace, m the number of displayed rows"
+        }
+      ],
+      "update": {
+        "Q": "fresh 0..2n-1; position i < n the X copy of qubit i, position n+i its Z copy",
+        "rows": "retained display of the natural rows: X rows the parent Pauli vectors (x|z), Z rows their swaps (z|x)",
+        "used": "used(T) followed by the minted identifiers"
+      },
+      "inapplicable_when": "A parent that is not a well-formed stabilizer-sort state, or exhausted mint capacity, gives no derivation; applying sdouble to a CSS state is malformed (spec/TERM_LANGUAGE.md section 10).",
+      "standing": "admitted 2026-12-11 on line stdStab-1; contract-proved 2026-12-13 (maintainer decision, through contract-stated; restrictions in spec/OPERATIONAL_SEMANTICS.md section 4.101.2); output well-formed (Lean xeval_sdouble_wf); n' = 2n, k' = 2k, d <= d_X', d_Z' <= 2d (Lean); the consumer (machine/priced_calculus.py) does not evaluate the stabilizer sort; the frontier search drives it opt-in through machine/stabilizer_source.py",
+      "source": "spec/OPERATIONAL_SEMANTICS.md \u00a74.83"
+    },
+    {
+      "id": "X-SYMPLECTIC-HALVE",
+      "form": "XEval(shalve(pi), C, T') (line stdStab-1; CSS sort -> stabilizer sort)",
+      "premises": [
+        {
+          "predicate": "well_formed",
+          "formula": "C satisfies I1-I5"
+        },
+        {
+          "predicate": "paired_order_permutation",
+          "formula": "the paired order (a_1..a_n, b_1..b_n) of the ordered pair list pi is a permutation of Q"
+        },
+        {
+          "predicate": "exchanges_sector_spans",
+          "formula": "in C relabeled to the paired order, the Z row space is the swap of the X row space"
+        },
+        {
+          "predicate": "mint_capacity",
+          "formula": "one canonical mint per displayed X row over used(C)"
+        }
+      ],
+      "update": {
+        "Q": "fresh 0..n-1, n = |Q|/2, qubit i the i-th pair of pi",
+        "rows": "one Pauli row per displayed X row v of the relabeled parent, in display order: X support the first half of v, Z support the second half; the parent Z rows have no image",
+        "used": "used(C) followed by the minted identifiers"
+      },
+      "inapplicable_when": "A paired order that is not a permutation of Q, a pi that does not exchange the sector spans, or exhausted mint capacity gives no derivation.",
+      "standing": "admitted 2026-12-11 on line stdStab-1; contract-proved 2026-12-13 (maintainer decision, through contract-stated; restrictions in spec/OPERATIONAL_SEMANTICS.md section 4.101.2); output well-formed for arbitrary halving data (Lean xeval_shalve_wf); n' = n/2, k' = k/2, ceil(d/2) <= d' <= d, d_X = d_Z on the parent (Lean); the consumer (machine/priced_calculus.py) does not evaluate the stabilizer sort; the frontier search drives it opt-in through machine/stabilizer_source.py",
+      "source": "spec/OPERATIONAL_SEMANTICS.md \u00a74.83"
     }
   ],
   "layout_cells": {
@@ -1657,6 +1709,24 @@
         "honesty": "not automatic: the supplied layout must be honest (conditional cell)",
         "radius": "r = max { diam(s) : s a displayed row } over the constructed display, exact, when a layout is supplied; no radius otherwise",
         "source": "spec/JUDGMENT_LAYER.md \u00a72d.5"
+      },
+      "X-SYMPLECTIC-DOUBLE": {
+        "child_layout": "none inherited: the radius is not defined on the stabilizer sort, so no layout travels across a cross-sort command",
+        "derivation": "spec/OPERATIONAL_SEMANTICS.md \u00a74.83",
+        "direction": "none: r is not a property of the stabilizer sort",
+        "evidence": "not-applicable",
+        "honesty": "not applicable",
+        "radius": "not carried (spec/JUDGMENT_LAYER.md section 2o, Not carried)",
+        "source": "spec/JUDGMENT_LAYER.md \u00a72o"
+      },
+      "X-SYMPLECTIC-HALVE": {
+        "child_layout": "none inherited: the radius is not defined on the stabilizer sort, so no layout travels across a cross-sort command",
+        "derivation": "spec/OPERATIONAL_SEMANTICS.md \u00a74.83",
+        "direction": "none: r is not a property of the stabilizer sort",
+        "evidence": "not-applicable",
+        "honesty": "not applicable",
+        "radius": "not carried (spec/JUDGMENT_LAYER.md section 2o, Not carried)",
+        "source": "spec/JUDGMENT_LAYER.md \u00a72o"
       }
     }
   },

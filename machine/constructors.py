@@ -3464,9 +3464,18 @@ def construct(spec):
             if wiring_arg and "wiring_empty" not in cell and "wiring" not in cell:
                 raise Malformed("A-DOUBLE constructor_cell must state wiring_empty "
                                 "or wiring when the constructor has a wiring")
-        if cell is not None and name == "A-CONCAT" and "k_in" in cell:
+        if cell is not None and name == "A-CONCAT":
+            # k_in is the inner code's logical count (OPERATIONAL_SEMANTICS.md
+            # §4.45 item 3). The cell must state it, and a stated value is
+            # checked against the inner state. It is not filled in here.
+            if "k_in" not in cell:
+                raise Malformed("A-CONCAT constructor_cell requires explicit k_in "
+                                "(the inner code's logical count)")
             inner_state = _factor_state(spec.get("inner"))
-            if isinstance(inner_state, CodeState) and cell["k_in"] != inner_state.k():
+            if not isinstance(inner_state, CodeState):
+                raise Malformed("A-CONCAT constructor_cell needs a CodeState inner "
+                                "factor to check k_in")
+            if cell["k_in"] != inner_state.k():
                 raise Malformed("A-CONCAT constructor_cell k_in=%r does not match inner.k()=%d"
                                 % (cell["k_in"], inner_state.k()))
         merged_witnesses = None

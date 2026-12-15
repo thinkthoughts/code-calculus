@@ -358,13 +358,13 @@ class SectorPriceFirewallTests(unittest.TestCase):
             "sector": "X",
             "ordered_row_ids": ["a1", "a2"],
             "hypothesis": {"graft_price": {
-                "w_expose": 1,
+                "w_expose": 2,
                 "evidence": "fixture exposure minimum",
             }},
         }
         initial = DistanceLedger(
-            Interval(2, 2),
-            {"X": Interval(2, 2), "Z": Interval(2, 2)},
+            Interval(2, 3),
+            {"X": Interval(2, 3), "Z": Interval(3, 3)},
         )
         child = apply_operation(state, operation)
         result = initial.propagate(
@@ -373,12 +373,32 @@ class SectorPriceFirewallTests(unittest.TestCase):
         )
         # The exposure price is the non-spliced sector's, so it licenses that
         # sector's exact interval ...
-        self.assertEqual(result.full, Interval(1, 1))
-        self.assertEqual(result.sector["Z"], Interval(1, 1))
+        self.assertEqual(result.full, Interval(2, 2))
+        self.assertEqual(result.sector["Z"], Interval(2, 2))
         # ... and the spliced sector needs no price and gets none.
         self.assertEqual(result.sector["X"], Interval(2, None))
 
 
+
+    def test_graft_price_below_the_floor_is_refused(self):
+        # Every distance of a graft's child is at least 2 (Lemma 6 of
+        # OPERATIONAL_SEMANTICS.md §4.63), so an exposure price of 1 asserts
+        # d'_Z = min(d_Z, 1) = 1, which no applicable graft realizes: the
+        # transport refuses it rather than emit an empty interval.
+        state = CodeState.from_challenge(graftable_code())
+        operation = {
+            "op": "E-GRAFT", "qubit": 0, "sector": "X",
+            "ordered_row_ids": ["a1", "a2"],
+            "hypothesis": {"graft_price": {"w_expose": 1,
+                                           "evidence": "fixture"}},
+        }
+        initial = DistanceLedger(
+            Interval(2, 2), {"X": Interval(2, 2), "Z": Interval(2, 2)})
+        child = apply_operation(state, operation)
+        with self.assertRaises(NoDerivation):
+            initial.propagate(operation, child,
+                              hypothesis=operation["hypothesis"],
+                              parent_state=state)
 class GraftSectorCarryTests(unittest.TestCase):
     """The graft relation is stated sector-wise under the corrected rules.
 
@@ -409,16 +429,16 @@ class GraftSectorCarryTests(unittest.TestCase):
 
     def test_spliced_sector_carries_lower_only(self):
         result = self._graft()
-        # The full distance carries nothing unpriced: lower reset to zero,
-        # upper carried from the non-spliced sector (tightened by child-valid
-        # witnesses).
-        self.assertEqual(result.full, Interval(0, 2))
+        # The full distance: lower endpoint max(2, min(L_X, L_Z - 1)) (T1,
+        # admitted 2026-12-11), upper carried from the non-spliced sector
+        # (tightened by child-valid witnesses).
+        self.assertEqual(result.full, Interval(2, 2))
         # The spliced sector carries its lower endpoint only; its upper
         # endpoint is dropped unless a child-valid witness supplies one.
         self.assertEqual(result.sector["X"], Interval(2, None))
-        # The non-spliced sector is where exposure happens: lower reset,
-        # upper carried.
-        self.assertEqual(result.sector["Z"], Interval(0, 2))
+        # The non-spliced sector is where exposure happens: lower carried
+        # less one with the graft floor 2, upper carried.
+        self.assertEqual(result.sector["Z"], Interval(2, 2))
 
     def test_graft_tightens_sector_upper_endpoints_from_valid_witnesses(self):
         state = CodeState.from_challenge(graftable_code())
@@ -444,8 +464,9 @@ class GraftSectorCarryTests(unittest.TestCase):
             operation, child, observations=operation["witnesses"]
         )
         self.assertEqual(result.sector["X"], Interval(2, 2))
-        self.assertEqual(result.sector["Z"], Interval(0, 2))
-        self.assertEqual(result.full, Interval(0, 2))
+        # Lower endpoints: the graft floor 2 (T1, admitted 2026-12-11).
+        self.assertEqual(result.sector["Z"], Interval(2, 2))
+        self.assertEqual(result.full, Interval(2, 2))
 
 
 class EndpointTransportTests(unittest.TestCase):
@@ -479,7 +500,7 @@ class EndpointTransportTests(unittest.TestCase):
             observations={"X": [1, 2, 3, 4]},
         )
         self.assertEqual(result.sector["X"], Interval(2, 4))
-        self.assertEqual(result.full, Interval(0, 2))
+        self.assertEqual(result.full, Interval(2, 2))
 
     def test_observation_does_not_drop_the_carried_deletion_bound(self):
         # Deletion carries the proved d' <= d bound. A supplied witness is an
@@ -901,9 +922,10 @@ class GraftScalarRefutationTests(unittest.TestCase):
         # The spliced sector carries its lower endpoint and drops its upper
         # endpoint, because the parent's weight-2 Z-logical touches q.
         self.assertEqual(result.sector["Z"], Interval(2, None))
-        # The full distance carries nothing in either direction unpriced.
-        self.assertEqual(result.full, Interval(0, 2))
-        self.assertEqual(result.sector["X"], Interval(0, 2))
+        # Unpriced, the full distance and the non-spliced sector keep the
+        # graft floor 2 below and the non-spliced upper endpoint above.
+        self.assertEqual(result.full, Interval(2, 2))
+        self.assertEqual(result.sector["X"], Interval(2, 2))
 
     def test_full_distance_rises_so_the_parent_upper_endpoint_must_not_carry(self):
         state = self._state(
@@ -926,8 +948,8 @@ class GraftScalarRefutationTests(unittest.TestCase):
         # The full upper endpoint must not be the parent's 2: the child's
         # exact distance is 3, and a carried upper endpoint of 2 would make
         # decide(3) return "prune" on a code whose exact distance is 3.
-        self.assertEqual(result.full, Interval(0, 3))
-        self.assertEqual(result.sector["Z"], Interval(0, 3))
+        self.assertEqual(result.full, Interval(2, 3))
+        self.assertEqual(result.sector["Z"], Interval(2, 3))
         self.assertNotEqual(result.decide(3), "prune")
 
     def test_exposure_price_does_not_cap_the_full_distance_at_the_parent_value(self):
@@ -1796,6 +1818,106 @@ class MonomialQuotientEnforcementTests(unittest.TestCase):
             enforce_css_monomial_quotient(
                 (0, 1, 2, 3), action, cliffords={"e": "I", "g": "H"}
             )
+
+
+class CarryTighteningTests(unittest.TestCase):
+    """The tightenings T1-T4 admitted 2026-12-11 (OPERATIONAL_SEMANTICS.md
+    §4.84). The parent ledgers here are inputs; the cells transport them and
+    do not check them."""
+
+    def _graft(self, initial):
+        state = CodeState.from_challenge(graftable_code())
+        operation = {"op": "E-GRAFT", "qubit": 0, "sector": "X",
+                     "ordered_row_ids": ["a1", "a2"]}
+        child = apply_operation(state, operation)
+        return initial.propagate(operation, child, parent_state=state), child
+
+    def test_graft_non_spliced_sector_carries_its_lower_endpoint_less_one(self):
+        # T1: the non-spliced Z sector keeps L_Z - 1, the spliced X sector
+        # its lower endpoint, and the full distance their minimum.
+        result, _ = self._graft(DistanceLedger(
+            Interval(4, 6), {"X": Interval(4, 6), "Z": Interval(5, 7)}))
+        self.assertEqual(result.sector["X"], Interval(4, None))
+        self.assertEqual(result.sector["Z"], Interval(4, 7))
+        self.assertEqual(result.full, Interval(4, 7))
+
+    def test_graft_price_never_coarsens_the_full_lower_endpoint(self):
+        # A review finding: L_d = 2, L_X = L_Z = 5, a graft on X, price 6.
+        # Unpriced, T1 gives full lower min(5, 5 - 1) = 4. Priced, the full
+        # lower endpoint is at least min(L_tau, L_tau_bar, w) = min(5, 5, 6)
+        # = 5, the minimum of the spliced and the priced non-spliced lower
+        # endpoints; it used to be max(2, min(L_d, w)) = 2, below the
+        # unpriced 4.
+        initial = DistanceLedger(
+            Interval(2, None), {"X": Interval(5, None), "Z": Interval(5, None)})
+        unpriced, _ = self._graft(initial)
+        self.assertEqual(unpriced.full.lower, 4)
+        state = CodeState.from_challenge(graftable_code())
+        operation = {"op": "E-GRAFT", "qubit": 0, "sector": "X",
+                     "ordered_row_ids": ["a1", "a2"]}
+        hypothesis = {"graft_price": {"w_expose": 6, "evidence": "test"}}
+        child = apply_operation(state, operation)
+        priced = initial.propagate(operation, child, hypothesis=hypothesis,
+                                   parent_state=state)
+        self.assertEqual(priced.sector["X"], Interval(5, None))
+        self.assertEqual(priced.sector["Z"], Interval(5, 6))
+        self.assertEqual(priced.full, Interval(5, 6))
+        self.assertGreaterEqual(priced.full.lower, unpriced.full.lower)
+
+    def test_graft_floor_two_and_the_exact_child(self):
+        # T1: from the uninformative ledger, every lower endpoint is the
+        # graft floor 2; the child's exact distances are at least 2.
+        result, child = self._graft(DistanceLedger.unknown())
+        self.assertEqual(result.full.lower, 2)
+        self.assertEqual(result.sector["X"].lower, 2)
+        self.assertEqual(result.sector["Z"].lower, 2)
+        exact = exact_distances(child)
+        self.assertGreaterEqual(min(exact["X"], exact["Z"]), 2)
+
+    def test_puncture_carries_an_upper_endpoint_only_from_a_lower_of_two(self):
+        # T2: Z rows {0,1}, {1,2}, no X row: d_X = 3 and d_Z = 1. The X upper
+        # endpoint carries (L_X = 3 >= 2), the Z one does not (L_Z = 1).
+        state = CodeState((0, 1, 2), (Row("b1", "Z", (0, 1)), Row("b2", "Z", (1, 2))),
+                          frozenset(("b1", "b2")))
+        child = state.puncture(2)
+        initial = DistanceLedger(Interval(1, 1), {"X": Interval(3, 3), "Z": Interval(1, 1)})
+        result = initial.propagate({"op": "E-PUNCTURE", "qubit": 2}, child,
+                                   parent_state=state)
+        self.assertEqual(result.sector["X"], Interval(0, 3))
+        self.assertEqual(result.sector["Z"], Interval(0, None))
+        self.assertEqual(result.full, Interval(0, 3))
+        self.assertLessEqual(exact_distances(child)["X"], 3)
+
+    def test_closure_clause_lowers_a_sector_upper_endpoint(self):
+        # T3 (JUDGMENT_LAYER.md §8.8): L_Z = 2 > U_d = 1 forces d_X <= 1.
+        from machine.intervals import close_sector_uppers
+        ledger = DistanceLedger(Interval(1, 1), {"X": Interval(1, 2), "Z": Interval(2, 2)})
+        close_sector_uppers(ledger)
+        self.assertEqual(ledger.sector["X"], Interval(1, 1))
+        self.assertEqual(ledger.sector["Z"], Interval(2, 2))
+        # No clause fires when the other lower endpoint does not exceed U_d.
+        ledger = DistanceLedger(Interval(1, 2), {"X": Interval(1, 3), "Z": Interval(2, 3)})
+        close_sector_uppers(ledger)
+        self.assertEqual(ledger.sector["X"], Interval(1, 3))
+
+    def test_gauging_pins_the_supplied_sector_and_refuses_a_low_price(self):
+        # T4: d_sigma(C') = w_sigma; a w below the carried lower endpoint
+        # contradicts d' >= d and is refused.
+        parent = CodeState(
+            (0, 1, 2, 3),
+            (Row("a1", "X", (0, 1, 2, 3)), Row("b1", "Z", (0, 1, 2, 3))),
+            frozenset({"a1", "b1"}),
+        )
+        op = {"op": "C-ADD-CHECK", "sector": "Z", "support": [0, 1]}
+        child = parent.add_check("Z", (0, 1))
+        ledger = DistanceLedger(Interval(2, 2), {"X": Interval(2, 2), "Z": Interval(2, 2)})
+        out = ledger.propagate(op, child, parent_state=parent, hypothesis={
+            "sector_gauging": {"w_X": 3, "evidence": "test"}})
+        self.assertEqual(out.sector["X"], Interval(3, 3))
+        self.assertEqual(out.full.upper, 3)
+        with self.assertRaises(NoDerivation):
+            ledger.propagate(op, child, parent_state=parent, hypothesis={
+                "sector_gauging": {"w_X": 1, "evidence": "test"}})
 
 
 if __name__ == "__main__":

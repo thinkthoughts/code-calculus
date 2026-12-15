@@ -215,9 +215,10 @@ upper endpoint left to witnesses validated in the child) are `propagateGate6` an
 `glue_transformer_sound` as their soundness statements; that module reuses
 this theorem for the kernel, graft, and sequence cases and records that its
 transformers refine this reset (`propagateGate6_refines_propagateCmd`).
-Well-formedness preservation for these five moves is a premise of their
-transitions, not a proof: `wf_of_eval` (`WellFormedness.lean`) returns that
-premise (`hwf'`). `E-GLUE` has an `Eval` transition in Lean (the
+Well-formedness preservation for these five moves is derived from the
+parent's by each rule's lemma; the theorems below take it as the hypothesis
+`EvalPreservesWF`, which `evalPreservesWF` (`EvalWellFormedness.lean`)
+proves, because those lemmas sit later in the import order. `E-GLUE` has an `Eval` transition in Lean (the
 `StateExpr.glue` constructor and `EvalExpr.glue` rule), and
 `Gate6Soundness.lean` also reads its state update as the closed term
 `⟨glueCommand seams, directSum (base A) (base B)⟩`. See
@@ -229,7 +230,7 @@ about the transitions, not a soundness discharge.
 Well-formedness guard (review findings). The
 `k = 0` hypothesis `hk0` and the three monotonicity hypotheses range over
 well-formed states only, and the theorem takes `EncodingWellFormed` of the
-input state, which `wf_of_eval_all` carries to the output and along a
+input state, which `EvalPreservesWF` carries to the output and along a
 sequence. Without the guard, `hk0` quantified over every `CodeState`: on an
 ill-formed state `stateK` is a truncated subtraction and can be `0` while a
 logical operator exists (`Q = {0,1}` with the X row `{0}` and the Z row
@@ -250,6 +251,7 @@ theorem priced_interval_soundness
   (hgraft : ∀ q τ ids s s', EncodingWellFormed s → Eval (Command.graft q τ ids) s s' →
       (if τ = Sector.X then leOpt (δ s).x (δ s').x else leOpt (δ s).z (δ s').z) ∧
       (if τ = Sector.X then leOpt (δ s').z (δ s).z else leOpt (δ s').x (δ s).x))
+  (hpres : EvalPreservesWF)
   (H : Hyp)
   : ∀ (L : DistanceLedger) (s s' : CodeState) (m : Command),
       EncodingWellFormed s →
@@ -258,7 +260,7 @@ theorem priced_interval_soundness
       LedgerSound (δ s) L →
       LedgerSound (δ s') (propagateCmdK m s s' L H) := by
   intro L s s' m hwf hEval hH hSound
-  have hwf' : EncodingWellFormed s' := wf_of_eval_all hEval hwf
+  have hwf' : EncodingWellFormed s' := hpres _ _ _ hEval hwf
   by_cases hk : stateK s' = 0
   · have hδ0 := hk0 s' hwf' hk
     rcases hδ0 with ⟨hf, hx, hz⟩
@@ -557,7 +559,7 @@ theorem priced_interval_soundness
 
     | peel q τ r_id =>
         cases hEval with
-        | peel _ _ _ _ _ _ =>
+        | peel _ _ _ _ _ =>
             simp [propagateCmd, Interval.contains]
             constructor
             · constructor
@@ -572,7 +574,7 @@ theorem priced_interval_soundness
                 · exact leOpt_none (δ s').z
     | puncture q =>
         cases hEval with
-        | puncture _ _ _ =>
+        | puncture _ _ =>
             simp [propagateCmd, Interval.contains]
             constructor
             · constructor
@@ -602,7 +604,7 @@ theorem priced_interval_soundness
                 · exact leOpt_none (δ s').z
     | hadamard T =>
         cases hEval with
-        | hadamard _ _ _ | hadamardSplit _ _ _ _ _ _ =>
+        | hadamard _ _ | hadamardSplit _ _ _ _ =>
             simp [propagateCmd, Interval.contains]
             constructor
             · constructor
@@ -632,7 +634,7 @@ theorem priced_interval_soundness
                 · exact leOpt_none (δ s').z
     | cnotSwap U =>
         cases hEval with
-        | cnotSwap _ _ _ =>
+        | cnotSwap _ _ =>
             simp [propagateCmd, Interval.contains]
             constructor
             · constructor
@@ -720,6 +722,7 @@ theorem priced_interval_soundness_seq
   (hgraft : ∀ q τ ids s s', EncodingWellFormed s → Eval (Command.graft q τ ids) s s' →
       (if τ = Sector.X then leOpt (δ s).x (δ s').x else leOpt (δ s).z (δ s').z) ∧
       (if τ = Sector.X then leOpt (δ s').z (δ s).z else leOpt (δ s').x (δ s).x))
+  (hpres : EvalPreservesWF)
   (H : Hyp)
   {s t u : CodeState} {m1 m2 : Command}
   (hwf : EncodingWellFormed s)
@@ -727,9 +730,10 @@ theorem priced_interval_soundness_seq
   (hH1 : HypTrue δ H m1 s t) (hH2 : HypTrue δ H m2 t u)
   (L : DistanceLedger) (hL : LedgerSound (δ s) L) :
   LedgerSound (δ u) (propagateCmdK m2 t u (propagateCmdK m1 s t L H) H) := by
-  have hstep1 := priced_interval_soundness δ hmin hk0 hdelete hadd hgraft H L s t m1 hwf h1 hH1 hL
-  exact priced_interval_soundness δ hmin hk0 hdelete hadd hgraft H (propagateCmdK m1 s t L H) t u
-    m2 (wf_of_eval_all h1 hwf) h2 hH2 hstep1
+  have hstep1 := priced_interval_soundness δ hmin hk0 hdelete hadd hgraft hpres H L s t m1 hwf
+    h1 hH1 hL
+  exact priced_interval_soundness δ hmin hk0 hdelete hadd hgraft hpres H
+    (propagateCmdK m1 s t L H) t u m2 (hpres _ _ _ h1 hwf) h2 hH2 hstep1
 
 
 /-! ### Monotonicity of the per-step transport (§8.4.2, §9.4)

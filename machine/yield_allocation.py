@@ -32,6 +32,22 @@ the same rule as ``board_strict_improvement`` in
 falls back to the screen: a promising candidate that strictly advances the
 snapshot. Everything else scores 0.
 
+``reward="deepest"`` scores 1 only when the candidate also survived
+the deepest stage the search is configured with
+(`machine.verification_ladder`: confirmation, gate, deep check). A stage
+whose verifier gave no answer is not survived. When the deep check is
+deferred, a promising candidate is first scored on the deepest stage that
+ran, and `YieldAllocation.revise` settles it when the deep check answers: a
+reward for a find that was then refuted, or lowered until it no longer
+advances the snapshot, is taken back (``revoked``). Arms then also count
+``deep_checked`` and ``deep_survived``.
+
+The default, ``reward=None``, resolves on the first observed candidate:
+to ``"deepest"`` when the search has a deep verifier (otherwise the gate
+rule would count a find the deep check refutes as a success), else to
+``"gate"``. A search without a deep check therefore keeps the gate rule
+and its report unchanged.
+
 The policy does two things, both search control:
 
 1. ``choose_source``: an untried source goes first (as in the default); then
@@ -53,6 +69,11 @@ import math
 
 EVALUATED_EXCLUDED = ("inadmissible", "disconnected", "duplicate", "refused")
 """Statuses decided before the witness search: not a pull of any arm."""
+
+REWARDS = ("gate", "deepest")
+"""Reward rules: ``gate`` and ``deepest`` (see the module docstring); the
+default ``None`` resolves to ``deepest`` when the search has a deep
+verifier, else to ``gate`` (`YieldAllocation.resolve_reward`)."""
 
 
 def board_strictly_advanced(point, board):
@@ -100,23 +121,46 @@ def _parent_label(provenance):
     return None
 
 
+def _token(candidate):
+    """What identifies a candidate between `observe` and `revise`."""
+    return candidate.get("digest") or id(candidate)
+
+
 class YieldAllocation:
     """A UCB1 bandit over ``(source, move, parent family)`` arms.
 
     Pass an instance as ``FrontierSearch(..., allocation=YieldAllocation())``.
     ``exploration`` is the UCB1 constant; ``parent_feed`` (``None`` = the
-    whole beam) caps how many beam parents a source is handed per round.
+    whole beam) caps how many beam parents a source is handed per round;
+    ``reward`` is one of `REWARDS`, or ``None`` (the default) for
+    `resolve_reward`'s choice.
     """
 
     name = "yield"
+    checkpoint_attrs = ("arms", "families", "_awaiting")   # `machine.search_checkpoint`
 
-    def __init__(self, *, exploration=1.0, parent_feed=None):
+    def __init__(self, *, exploration=1.0, parent_feed=None, reward=None):
         if parent_feed is not None and parent_feed < 1:
             raise ValueError("parent_feed must be at least 1")
+        if reward is not None and reward not in REWARDS:
+            raise ValueError("unknown reward %r (one of %s)" % (reward, ", ".join(REWARDS)))
         self.exploration = exploration
         self.parent_feed = parent_feed
+        self.reward = reward
         self.arms = {}
         self.families = {}
+        # reward="deepest", deferred deep check: the arm and provisional
+        # reward of each promising candidate awaiting its deep check.
+        self._awaiting = {}
+
+    def resolve_reward(self, search):
+        """The reward rule in force for ``search``: the one given, else
+        ``"deepest"`` when ``search`` has a deep verifier, else ``"gate"``.
+        Fixed on the first call (`observe` makes it)."""
+        if self.reward is None:
+            deep = getattr(search, "deep_verifier", None) is not None
+            self.reward = "deepest" if deep else "gate"
+        return self.reward
 
     # -- families -------------------------------------------------------------
 
@@ -197,8 +241,12 @@ class YieldAllocation:
         """Record one evaluated candidate's outcome against its arm."""
         key = (str(candidate["source"]), candidate_move(candidate),
                self.candidate_family(candidate))
+        self.resolve_reward(search)
         arm = self.arms.setdefault(key, {"proposed": 0, "pulls": 0, "gated": 0,
                                          "gate_passed": 0, "advanced": 0})
+        if self.reward == "deepest":
+            for counter in ("deep_checked", "deep_survived", "revoked"):
+                arm.setdefault(counter, 0)
         arm["proposed"] += 1
         if status in EVALUATED_EXCLUDED:
             return
@@ -212,13 +260,57 @@ class YieldAllocation:
                     and board_strictly_advanced(point, search.board))
         # With a verifier, only a gate pass counts; without one, the screen.
         reward = (passed and advanced) if search.verifier is not None else advanced
+        if self.reward == "deepest":
+            reward = self._deepest_reward(search, candidate, key, status, advanced)
         arm["advanced"] += bool(reward)
+
+    def _deepest_reward(self, search, candidate, key, status, advanced):
+        """The reward under ``reward="deepest"`` for a candidate just evaluated."""
+        stages = search.ladder_stages
+        deep = stages[-1] == "deep"
+        deferred = deep and search.deep_mode == "deferred"
+        # The deepest stage that has run by now.
+        last = stages[-2] if deferred else stages[-1]
+        survived = status == "promising" and candidate.get("highest_stage") == last
+        reward = bool(survived and advanced)
+        if deferred:
+            if status == "promising":
+                self._awaiting[_token(candidate)] = (key, reward)
+        elif deep and candidate.get("deep_checked"):
+            self.arms[key]["deep_checked"] += 1
+            self.arms[key]["deep_survived"] += survived
+        return reward
+
+    def revise(self, search, candidate, status):
+        """Settle a candidate whose deferred deep check has answered.
+
+        `FrontierSearch.deep_check_pending` calls this with the candidate's
+        status after the check. Under ``reward="deepest"`` the arm's
+        ``advanced`` count ends as if the check had run inline: a reward
+        given before it is taken back (``revoked``) unless the candidate
+        survived the deep check and still strictly advances the snapshot.
+        Under the gate rule this does nothing.
+        """
+        key, rewarded = self._awaiting.pop(_token(candidate), (None, False))
+        if key is None:
+            return
+        arm = self.arms[key]
+        survived = (status == "promising"
+                    and candidate.get("highest_stage") == search.ladder_stages[-1])
+        arm["deep_checked"] += 1
+        arm["deep_survived"] += survived
+        final = survived and board_strictly_advanced(candidate["point"], search.board)
+        if rewarded and not final:
+            arm["advanced"] -= 1
+            arm["revoked"] += 1
+        elif final and not rewarded:
+            arm["advanced"] += 1
 
     def report(self):
         """Per-arm counts and rates, JSON-serializable, in a fixed order."""
         def rate(num, den):
             return None if not den else round(num / den, 4)
-        return {
+        out = {
             "policy": self.name,
             "exploration": self.exploration,
             "parent_feed": self.parent_feed,
@@ -231,6 +323,15 @@ class YieldAllocation:
                           advance_rate=rate(arm["advanced"], arm["pulls"]))
                      for key, arm in sorted(self.arms.items())],
         }
+        if self.reward == "deepest":
+            out["reward"] = ("advanced: promising, survived the deepest configured "
+                             "stage and strictly advances the board snapshot; a "
+                             "reward a deferred deep check took back is counted in "
+                             "revoked; advance_rate = advanced / pulls")
+            out["reward_rule"] = self.reward
+            for arm in out["arms"]:
+                arm["deep_survival_rate"] = rate(arm["deep_survived"], arm["deep_checked"])
+        return out
 
 
 ALLOCATIONS = ("source-ucb", "yield")
@@ -246,5 +347,5 @@ def make_allocation(name, **kwargs):
     raise ValueError("unknown allocation %r (one of %s)" % (name, ", ".join(ALLOCATIONS)))
 
 
-__all__ = ["ALLOCATIONS", "YieldAllocation", "board_strictly_advanced",
+__all__ = ["ALLOCATIONS", "REWARDS", "YieldAllocation", "board_strictly_advanced",
            "candidate_move", "make_allocation"]

@@ -6,6 +6,11 @@ This document is the authority for **what the state is**. It is unchanged by the
 representation decision in [`REPRESENTATION.md`](REPRESENTATION.md), which fixes
 how a state is written down rather than what it is.
 
+§1–§5 define the state of line `stdCSS`. On line `stdStab-1` that state is the
+**CSS sort**, read unchanged, and I1–I5 are its invariants; the second sort,
+the signless stabilizer sort, is §7 ([`VERSIONING.md`](VERSIONING.md) §4.3).
+Wherever §1–§5 say "the state", they mean a state of the CSS sort.
+
 ---
 
 ## 1. The state
@@ -421,6 +426,8 @@ well-formedness obligation; I3 by the partial-inverse laws.
 | `L-SHEAF` | fresh $0,\ldots,n-1$, $n=\dim C^i$ | the retained display of the columns of $\delta^{i-1}$ ($X$) then the rows of $\delta^i$ ($Z$) (§4.54) | mint canonically from the empty used set | the minted IDs |
 | `L-CLIFFORD-IMAGE` | fresh $0,\ldots,n-1$, $n$ the parent's qubit count | the retained display of the $X$-parts (X) then the $Z$-parts (Z) of the image generators (§4.55) | mint canonically from the empty used set | the minted IDs |
 | `C-SEQUENCE` | composed | composed | composed | union, in order |
+| `X-SYMPLECTIC-DOUBLE` (`stdStab-1`, stabilizer → CSS) | fresh $0,\ldots,2n-1$ | the retained display of the natural rows: $X$ rows the parent's Pauli vectors $(x \mid z)$, $Z$ rows their swaps $(z \mid x)$ (§7.5) | parent identifiers retired; mint canonically over the parent's `used` | the parent's `used` and the minted IDs |
+| `X-SYMPLECTIC-HALVE` (`stdStab-1`, CSS → stabilizer) | fresh $0,\ldots,n-1$, $n=|Q|/2$, qubit $i$ the $i$-th pair of $\pi$ | one Pauli row per parent $X$ row, in display order; the parent's $Z$ rows have no image (§7.5) | parent identifiers retired; mint canonically over the parent's `used` | the parent's `used` and the minted IDs |
 
 `C-DIRECT-SUM` requires the summands' **qubit namespaces to be disjoint and
 their `used` sets to be disjoint**; it unions both. Identifier collision makes
@@ -455,3 +462,96 @@ It does not claim any invariant is *checked*. Under the MVP's assume-spanning
 decision ([`REPRESENTATION.md`](REPRESENTATION.md) §5) an evaluator trusts I1's
 span clause — definitional, so not checkable — and verifies I1's orthogonality
 clause together with I2–I5.
+
+## 7. The stabilizer sort (line `stdStab-1`)
+
+Line `stdStab-1` has two disjoint sorts. The CSS sort is the state of §1–§5.
+The **stabilizer sort** is defined here. No state is of both sorts, there is
+no implicit coercion between them, and a state of the CSS sort is related to
+one of the stabilizer sort only by the embedding relation $\iota$
+([`VERSIONING.md`](VERSIONING.md) §4.3) or by a cross-sort command
+([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10).
+
+### 7.1 The state
+
+$$
+T = (Q,\, S,\, \mathsf{pres},\, \mathsf{used})
+$$
+
+| Field | Meaning |
+| --- | --- |
+| $Q$ | finite physical-qubit namespace |
+| $S$ | the stabilizer row space, a subspace of $\mathbb{F}_2^Q \oplus \mathbb{F}_2^Q$ |
+| $\mathsf{pres}$ | the presentation: displayed rows $(\mathit{id}, x, z)$, an identifier and a Pauli pair |
+| $\mathsf{used}$ | every identifier ever minted on this state, over the same fixed enumeration as the CSS sort (I3) |
+
+A Pauli pair is two supports $x, z \subseteq Q$, read as the Pauli operator up
+to phase acting as $X$ on $x \setminus z$, $Z$ on $z \setminus x$ and $Y$ on
+$x \cap z$. Its vector is $(x \mid z)$. $S$ is the span of the row vectors
+and is definitional, as for I1. The sort is **signless**: a row carries no
+sign, and a display of $m$ rows denotes every one of the $2^m$ signed
+stabilizer groups with those pairs ([`REPRESENTATION.md`](REPRESENTATION.md)
+§4, *Phases*).
+
+For vectors $u = (u_x \mid u_z)$ and $v = (v_x \mid v_z)$ the symplectic form
+is $\omega(u, v) = |u_x \cap v_z| + |u_z \cap v_x| \bmod 2$, the parity of
+$u \cdot \mathrm{swap}(v)$ with $\mathrm{swap}(v_x \mid v_z) = (v_z \mid
+v_x)$. The Pauli weight of $u$ is $|u_x \cup u_z|$.
+
+### 7.2 The invariants
+
+| Id | Statement | CSS counterpart |
+| --- | --- | --- |
+| J1 | $\omega(r, r') = 0$ for all displayed rows $r, r'$ (isotropy) | I1 |
+| J2 | each displayed row vector is outside the span of the other displayed row vectors | I2 |
+| J3 | identifier discipline and canonical mint, as I3 | I3 |
+| J4 | $Q$ repeat-free; each support sorted, repeat-free and inside $Q$; each row one Pauli pair | I4 (sector typing has no counterpart) |
+| J5 | valid provenance, as I5 | I5 |
+
+### 7.3 Equality
+
+$T_1 \equiv T_2$ iff $Q_1 = Q_2$, identical labeled rows and identical
+$\mathsf{used}$, read as in §2.
+
+**Determinism note.** Every command of line `stdStab-1` is single-valued on a
+fixed presentation. `X-SYMPLECTIC-DOUBLE` (`sdouble`) reads the written order
+of $Q$, which $\equiv$ ignores, so $\equiv$ is not a congruence for `sdouble`:
+$\equiv$-equal parents can double to CSS states that are not $\equiv$-equal
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2, *Cross-sort
+rules*). This is a restriction of the same kind as for the display-order-reading
+operations of the CSS line, decided by the maintainer on 2026-12-12 in place
+of a change to the rule.
+
+### 7.4 Derived properties
+
+$n = |Q|$; $k = n - \dim S$; $w$ the largest Pauli weight of a displayed row
+(0 if none); and the **Pauli distance** $d$. A logical is a vector $p$ with
+$\omega(p, r) = 0$ for every displayed row $r$ and $p \notin S$; $d$ is the
+least Pauli weight of a logical, $+\infty$ when there is none. The sector
+distances $d_X$ and $d_Z$ are not properties of this sort: a claim of either
+about a stabilizer-sort state is malformed
+([`TERM_LANGUAGE.md`](TERM_LANGUAGE.md) §10). $r$, $\kappa$, and the
+frame-reading predicates of [`JUDGMENT_LAYER.md`](JUDGMENT_LAYER.md) §2h are not
+defined on this sort. The logical-witness field of §1a is defined on the CSS
+sort only and is not state data on either sort.
+
+### 7.5 Update ownership on line `stdStab-1`
+
+On both sorts $Q$, $\mathsf{pres}$ and $\mathsf{used}$ are owned by the
+commands exactly as in §4: canonical mint over $\mathsf{used}$, no fresh-name
+choice, `steps` inert (§5). The two cross-sort rows of the §4 table are the
+only commands that produce a stabilizer-sort state from a CSS state or the
+reverse; their cards are
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2 (*Cross-sort rules*). Every other row
+of §4 is a command of the CSS sort.
+
+The stabilizer-sort kernel rules (admitted by the maintainer decision of 2026-12-11, recorded in the decision log; cards in
+[`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2, *Stabilizer-sort
+kernel rules*) own the stabilizer-sort fields as follows.
+
+| Rule | `Q` | rows | `used` | retired identifiers |
+| --- | --- | --- | --- | --- |
+| `C-SKIP` (stabilizer sort) | unchanged | unchanged | unchanged | none |
+| `C-DELETE-CHECK` (stabilizer sort) | unchanged | the named row removed | unchanged | the removed row's identifier |
+| `C-ADD-CHECK` (stabilizer sort) | unchanged | the Pauli row $(\mathrm{mint}(\mathsf{used}), x, z)$ appended | the minted identifier appended | none |
+| `C-DIRECT-SUM` (stabilizer sort) | $Q_1 \mathbin{+\!\!+} Q_2$ (disjoint) | concatenated | concatenated (disjoint) | none |

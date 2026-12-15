@@ -40,6 +40,20 @@ properties—such as exact deletion-distance lower bounds without external
 pricing—is recorded as `unavailable` (withheld by design commitment) rather than
 silently omitted or approximated.
 
+**Where the incompleteness sits (maintainer decision of 2026-12-11).** As a
+whole, deliberate incompleteness is a design position, not an established
+result; for the distance carry cells it is also a result, with this scope.
+Relative to the inputs each cell reads, the distance carry cells of the
+admitted operations attain every endpoint they emit, except where the
+carry-optimality boundary table of the development notes records an accepted
+slack, or a cell, or part of one, not treated, each with its derivation or
+reason in [`spec/OPERATIONAL_SEMANTICS.md`](../spec/OPERATIONAL_SEMANTICS.md)
+§4.63, §4.68, and §4.84; and every `unavailable` exact-distance cell has a
+witness pair showing that its inputs do not determine the value. This is a
+statement about those cells and their inputs, not about completeness of the
+calculus, and it does not touch `OBL-ELEMENTARY-COMPLETENESS`. The four
+tightenings that table once proposed (T1–T4) are admitted since 2026-12-11.
+
 In particular, the calculus distinguishes four outcomes in
 [`spec/CLAIMS.md`](../spec/CLAIMS.md): `false`, `not derivable`,
 `unavailable`, and `not yet defined`. Collapsing these is a common source of
@@ -94,7 +108,7 @@ decision): global restructuring moves and `X-SYMPLECTIC-HALVE` remain outside
 
 | Excluded | Reason |
 | --- | --- |
-| **Non-CSS extended-state layer** (`X-SYMPLECTIC-DOUBLE`, `X-SYMPLECTIC-HALVE`, `X-LOCAL-CLIFFORD`, etc.) | Requires a two-sorted state model with phase/sign tracking; the core state model stays `C = (Q, X, Z, pres, used)`. |
+| **Non-CSS extended-state layer** (`X-SYMPLECTIC-DOUBLE`, `X-SYMPLECTIC-HALVE`, `X-LOCAL-CLIFFORD`, etc.) | Requires a two-sorted state model; the layer is refused for `stdCSS`, whose state model stays `C = (Q, X, Z, pres, used)`. Since 2026-12-11 the two-sorted model is a separate line, `stdStab-1`, with the two symplectic moves admitted ([`spec/VERSIONING.md`](../spec/VERSIONING.md) §4.3); that line is beside the stopping point of `stdCSS`, not inside it. |
 | **Family closure and completeness** | The calculus does not aim to be complete or to close over arbitrary code families; `unavailable` commitments are part of the design. |
 | **Code extraction from syndrome-extraction circuits** (vine codes) | A circuit is not a constructor input type, and the extracted codes enter through `L-NESTED-CSS` from their check matrices; the circuit adds no code-level parameter effect, and its own properties are circuit-layer judgments, `not yet defined` ([`spec/TAXONOMY.md`](../spec/TAXONOMY.md) §3.9). |
 | **Code lineage** | Recorded by the downstream consumer rather than by the calculus state; the calculus is responsible only for property propagation. |
@@ -110,10 +124,17 @@ in [`spec/GATES.md`](../spec/GATES.md).
 One structural boundary is worth highlighting here: **non-transport under
 deletion (`W13`)**. When a claim references a deleted generator, the judgment
 transport rule's schema condition fails to fire, so no derivation closes. Absence
-of a derivation serves as the machine-checkable witness for non-transport. This
+of a derivation is the machine-checkable witness for non-transport. This
 establishes a *refutation* ("no derivation closes in the current rule set"), not
 a universal impossibility theorem ("no derivation can ever close under any
-future extension").
+future extension"). The decidability argument for the refutation's termination
+is supplied in Lean for the current rule system
+([`GenDecision.lean`](../lean/CodeCalculus/GenDecision.lean),
+[`GenCover.lean`](../lean/CodeCalculus/GenCover.lean),
+[`DecoupleStep.lean`](../lean/CodeCalculus/DecoupleStep.lean),
+[`DecoupleDecision.lean`](../lean/CodeCalculus/DecoupleDecision.lean)), on every
+chain, with no hypothesis. It makes "no derivation closes" a computed fact about
+today's rules; it is not the theorem "no derivation can close".
 
 ## 6. What this note does not do
 

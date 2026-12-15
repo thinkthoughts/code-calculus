@@ -185,12 +185,15 @@ the calculus's conditional cells.
 | Work | Contribution |
 | --- | --- |
 | Vardy, *The intractability of computing the minimum distance of a code*, IEEE TIT 43(6), 1997 | NP-hardness of exact minimum distance. |
+| Kapshikar–Kundu, *On the hardness of the minimum distance problem of quantum codes*, IEEE TIT 69(10), 2023 (arXiv:2203.04262v2) | NP-completeness of the decision problem *is the minimum distance at most t* for stabilizer codes, by a deterministic polynomial-time reduction from the classical problem (Vardy) through codeword-stabilized codes; NP-hardness for CSS codes as a corollary through the Bravyi–Terhal–Leemhuis map; approximate versions NP-hard under randomized reductions. The contrast with derivability is stated in [`spec/JUDGMENT_LAYER.md`](../spec/JUDGMENT_LAYER.md) §10. |
+| Bravyi–Terhal–Leemhuis, *Majorana fermion codes*, New J. Phys. 12, 083039, 2010 | A polynomial-time map from $[[n,k,d]]$ stabilizer codes to $[[4n,2k,2d]]$ CSS codes (cited through Kapshikar–Kundu; not read here); the step from stabilizer to CSS hardness rests on it. |
 | Berlekamp–McEliece–van Tilborg, *On the inherent intractability of certain coding problems*, IEEE TIT 24(3), 1978 | NP-completeness of syndrome decoding (root of the column-weight-three hardness reduction in [`DERIVED_RELATIONS.md`](DERIVED_RELATIONS.md) §3a). |
 | Prange / Stern / Leon | Classical information-set decoding (ISD), ancestor of randomized impulse search (RIS). |
 | Webster–Jacob–Higgott, *Distance-Finding Algorithms for Quantum Codes and Circuits*, 2026 (arXiv:2603.22532) | Exact (Brouwer–Zimmermann, SAT, MIP) and heuristic (RIS, Stim) distance-finding methods (`QDistEvol`, `codeDistance`). |
 | Okada–Kasai, arXiv:2607.14091v4 §V, 2026 | Complete branch-and-bound distance lower-bound certificate for CSS lifts; a completed `None` run certifies $d > W$. |
 | Liang et al., arXiv:2609.37231 App. B.2, 2026 | Exact fault-response-certificate computation via shortest-path search over a reduced quotient graph. |
 | QDistRnd (GAP package) | Randomized distance estimation. |
+| Stock–Rajput–Berent–Wille–Vasmer, *A General Framework for Decoding Equivalences*, arXiv:2612.17210v1, 2026 | Homotopy decoders: a homotopy equivalence $f\colon B\to A$ with inverse $g$ and homotopy $h$ turns a decoder for $A$ into one for $B$; Thm 1 gives $d_B\ge d_A/\mathrm{cw}(f_1)$ (one sector stated; injectivity of $f$ on $H_1$ suffices), with decoding-radius and threshold transfer, and explicit equivalences built by the homological perturbation lemma. In scope here only as a distance lower bound (a two-sector form and a candidate lower-endpoint provider are drafted in a development note); the decoder, threshold, and fault-complex results are outside the taxonomy, which does not classify decoding procedures. |
 | Roffe et al. | BP/OSD decoding for qLDPC evaluation. |
 | Egorov–Bondesan–Welling, *The END: An Equivariant Neural Decoder*, 2023 (arXiv:2304.07362) | Learned decoders for evaluation. |
 | Krishnamoorthy et al., *Certified decoding of quantum LDPC codes*, arXiv:2608.25545, 2026 | Certified ML decoding with optimality certificates flagging syndromes where fast decoders should be distrusted. |
@@ -198,7 +201,14 @@ the calculus's conditional cells.
 | Unitary Foundation QEC Challenge (`schema/cert.schema.json`) | Three-tier evidence stack (`solver` / `proof_log` / `formal`) for submitted code distances. |
 
 Exact distance computation is intractable in general, and circuit/measurement
-fault distances (`d_circ`) live outside the code-level state model. The
+fault distances (`d_circ`) live outside the code-level state model. For CSS
+states, hardness of the full distance is recorded as cited (Kapshikar–Kundu's
+Corollary 2, resting on the Bravyi–Terhal–Leemhuis map); hardness of a single
+sector distance needs no quantum citation, since a CSS state with no X rows and
+the independent rows of a row-reduced parity-check matrix as Z rows has $d_X$
+equal to the classical distance, so Vardy's result applies by a deterministic
+polynomial-time reduction ([`spec/JUDGMENT_LAYER.md`](../spec/JUDGMENT_LAYER.md)
+§10). This changes no scope, obligation, or claim status. The
 calculus's interval consumer ([`machine/intervals.py`](../machine/intervals.py))
 propagates supplied lower bounds and witnessed upper bounds through construction
 steps, calling on external distance finders only when transported intervals
@@ -240,7 +250,7 @@ step.
 | Zhuang–Chen–Wu, *Quantum CSS codes: Decoder-aware multiobjective design and bound-certified selection*, arXiv:2611.14923, 2026 | Fixed-resource multiobjective CSS design with two-sided truncation bounds and interval dominance (`B_*' ≤ B_*`, `U' ≤ L`). |
 
 Search control and budget allocation are downstream of the calculus
-([`SCOPE.md`](SCOPE.md) §4). Notably, Zhuang et al.'s interval-dominance rule
+([`SCOPE.md`](SCOPE.md) §4). Zhuang et al.'s interval-dominance rule
 is a consumer-side analogue of the certify/prune/re-measure loop.
 
 ---

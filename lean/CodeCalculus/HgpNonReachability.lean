@@ -416,8 +416,9 @@ theorem hgp11_step {m : Command} {t : CodeState} (hm : m.isSeq = false)
       have hrows : (addState hgp11 sector support).rows.length = 3 := rfl
       have hQ : (addState hgp11 sector support).Q.length = 2 := rfl
       omega
-  | @puncture q _ _ hq heq hwf' =>
+  | @puncture q _ _ hq heq =>
       subst heq
+      have hwf' := wf_punctureState _ q wf_hgp11 hq
       have hcases : q = 0 ∨ q = 1 := by
         rcases List.mem_cons.mp hq with h | h
         · exact Or.inl h
@@ -431,10 +432,11 @@ theorem hgp11_step {m : Command} {t : CodeState} (hm : m.isSeq = false)
       · subst h1
         exact absurd hmem (not_member_of_sig hwf' (by decide) (by decide)
           (Or.inr (by decide)))
-  | @extend delta adds _ _ hok heq hwf' hcap =>
+  | @extend delta adds _ _ hok heq hcap =>
+      have hwf' := wf_extendState _ _ _ wf_hgp11 hok
       obtain ⟨hd, ha⟩ := hel
       subst ha
-      have hn := eval_extend_n (Eval.extend hok heq hwf' hcap) wf_hgp11
+      have hn := eval_extend_n (Eval.extend hok heq hcap) wf_hgp11
       subst heq
       have hn3 : (extendState hgp11 delta []).Q.length = 3 := by
         rw [hn, hd]; rfl
@@ -448,11 +450,11 @@ theorem hgp11_step {m : Command} {t : CodeState} (hm : m.isSeq = false)
         Nat.le_refl 1
       exact absurd hmem (not_member_of_sig hwf' hX hZ (Or.inl (Or.inr (Or.inr hsig))))
   | graft _ _ _ _ _ _ _ _ _ _ => exact False.elim hel
-  | rebase _ _ _ _ _ => exact False.elim hel
-  | hadamard _ _ _ => exact False.elim hel
-  | hadamardSplit _ _ _ _ _ _ => exact False.elim hel
-  | peel _ _ _ _ _ _ => exact False.elim hel
-  | cnotSwap _ _ _ => exact False.elim hel
+  | rebase _ _ _ _ => exact False.elim hel
+  | hadamard _ _ => exact False.elim hel
+  | hadamardSplit _ _ _ _ => exact False.elim hel
+  | peel _ _ _ _ _ => exact False.elim hel
+  | cnotSwap _ _ => exact False.elim hel
   | split _ _ _ _ _ _ => exact False.elim hel
   | relabel _ _ => exact False.elim hel
   | decouple _ _ _ _ _ => exact False.elim hel

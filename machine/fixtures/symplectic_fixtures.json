@@ -1,10 +1,13 @@
 {
   "schema_version": 1,
   "title": "Symplectic move set: conformance records (issue #305)",
-  "status": "machine-side companion records; not part of the acceptance surface (mvp_fixtures.json) and not normative",
+  "status": "machine-side companion records; not part of the acceptance surface (mvp_fixtures.json) and not normative. Since 2026-12-11 X-SYMPLECTIC-DOUBLE and X-SYMPLECTIC-HALVE are admitted on line stdStab-1; these records exercise machine/symplectic_calculus.py, a derived transcription of the cross-sort cards (doubled and halved qubits labelled by card position) and of the stabilizer-sort kernel cards drafted for admission (its SYM- moves); spec/ wins where they disagree",
   "source_of_truth": [
     "the symplectic move set (2026-11-10)",
-    "machine/symplectic_calculus.py"
+    "machine/symplectic_calculus.py",
+    "spec/OPERATIONAL_SEMANTICS.md",
+    "spec/JUDGMENT_LAYER.md",
+    "spec/STATE_MODEL.md"
   ],
   "conventions": {
     "state": "a symplectic state is {Q, rows: [{id, x, z}], used}; a CSS state is {Q, rows_X, rows_Z, used} with explicit support lists",

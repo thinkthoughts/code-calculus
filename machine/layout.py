@@ -132,8 +132,19 @@ def child_layout(parent, state):
     for qubit in state.Q:
         if qubit >= len(coordinates):
             return None
-    child = {"coordinates": [[_coordinate_to_number(value) for value in coordinates[qubit]]
-                            for qubit in state.Q]}
+    try:
+        # Transport is exact: a coordinate travels as the exact rational
+        # `_exact_coordinate` reads it (a decimal string at its exact decimal
+        # value, a float at its exact binary value), never through a float
+        # round-trip, so "0.1" stays Fraction(1, 10). Fractions are an
+        # internal consumer form only; the export boundary serializes them
+        # to JSON numbers (see `export_challenge_entry`).
+        exact_coordinates = [[_exact_coordinate(value)
+                              for value in coordinates[qubit]]
+                             for qubit in state.Q]
+    except (TypeError, ValueError, ArithmeticError):
+        return None
+    child = {"coordinates": exact_coordinates}
     layers = locality.get("layers")
     if isinstance(layers, int):
         child["layers"] = layers
@@ -219,6 +230,217 @@ def layout_is_honest(coordinates, layers):
             if len(left) != len(right) or _squared_distance(left, right) < 1:
                 return False
     return True
+
+# The challenge board's float-spacing band is a spacing of 1 - 1e-9
+# (`verify/qldpc_verify.py` at the pinned challenge commit; see
+# spec/JUDGMENT_LAYER.md section 2d.4 for the board/consumer divergence).
+# The band is borrowed below only as a diagnostic and as the grid for the
+# opt-in supplied-layout repair. It is not a tolerance in any verdict:
+# `layout_is_honest` above takes none, and neither helper feeds
+# `locality_class`.
+_FLOAT_NOISE_SPACING = Fraction(10 ** 9 - 1, 10 ** 9)
+_FLOAT_NOISE_SPACING_SQUARED = _FLOAT_NOISE_SPACING ** 2
+_RESCALE_GRID_DENOMINATOR = 10 ** 9
+
+def _coordinate_to_json_number(value, original=None):
+    """Serialize one exact coordinate as a plain JSON number.
+
+    This is the export boundary and the only place an internal ``Fraction``
+    becomes an emitted coordinate: fractions and decimals are not JSON
+    serializable, and the challenge export emits JSON numbers, never a
+    decimal string (spec/JUDGMENT_LAYER.md section 2d.1). An integral exact
+    value is emitted as an ``int`` unless ``original`` -- the parent's
+    coordinate this value was transported from -- was in float form (a
+    ``float``, or a decimal string carrying a fraction or exponent), in
+    which case it stays a ``float``; a non-integral exact value is emitted
+    as ``float(value)``. With no rescaling that reproduces the numeric
+    form the parent carried, so the default export is unchanged.
+    """
+    exact = _exact_coordinate(value)
+    if exact.denominator == 1:
+        if isinstance(original, float):
+            return float(exact)
+        if isinstance(original, str):
+            text = original.strip()
+            if "." in text or "e" in text.lower():
+                return float(exact)
+        return int(exact)
+    return float(exact)
+
+def _site_as_json_numbers(site):
+    """One exact site as a list of plain JSON numbers (report form)."""
+    return [_coordinate_to_json_number(value) for value in site]
+
+def _exact_points(coordinates):
+    """The exact sites of a coordinate list, or ``None`` when malformed.
+
+    Mirrors the parsing half of `layout_is_honest`: every point must be a
+    list or tuple of coordinates `_exact_coordinate` can read exactly.
+    """
+    try:
+        points = list(coordinates)
+    except (TypeError, ValueError):
+        return None
+    exact = []
+    for point in points:
+        if not isinstance(point, (list, tuple)):
+            return None
+        try:
+            exact.append(tuple(_exact_coordinate(value) for value in point))
+        except (TypeError, ValueError, ArithmeticError):
+            return None
+    return exact
+
+def _layouts_equal_exactly(left, right):
+    """Whether two coordinate lists are equal at their exact rational values.
+
+    The provenance comparison in `export_challenge_entry` needs this
+    because the transported child layout holds ``Fraction`` coordinates
+    while the parent may carry ints, floats or decimal strings: `1`,
+    `1.0` and ``"1.0"`` are the same site, and a raw ``!=`` across those
+    forms (or at all, once one side is a ``Fraction``) would misreport an
+    unchanged layout as a restricted one. Malformed input on either side
+    is simply not equal.
+    """
+    if not isinstance(left, (list, tuple)) or not isinstance(right, (list, tuple)):
+        return False
+    if len(left) != len(right):
+        return False
+    try:
+        for left_point, right_point in zip(left, right):
+            if not isinstance(left_point, (list, tuple)) \
+                    or not isinstance(right_point, (list, tuple)) \
+                    or len(left_point) != len(right_point):
+                return False
+            if any(_exact_coordinate(a) != _exact_coordinate(b)
+                   for a, b in zip(left_point, right_point)):
+                return False
+    except (TypeError, ValueError, ArithmeticError):
+        return False
+    return True
+
+def layout_honesty_report(coordinates, layers):
+    """Diagnose a layout's honesty without deciding anything (section 2d.3).
+
+    A diagnostic beside `layout_is_honest`, never a verdict and never an
+    input to `locality_class`: ``exact_honest`` is the section 2d.3
+    predicate read exactly, and the remaining fields explain a failure.
+    ``min_spacing_squared_exact`` is the exact minimum squared spacing
+    between distinct sites as a string (``Fraction`` does not serialize to
+    JSON), ``min_spacing_float`` its square root as a float.
+    ``within_float_noise`` is the exact comparison
+    ``min_spacing_squared >= (1 - 1e-9)^2`` -- the board's float band,
+    borrowed as a diagnostic only -- so an honest layout, whose minimum
+    spacing squared is at least 1, also lies in the band; it says the
+    spacing is not below the band, not that a repair is owed.
+    ``offending_pairs`` names the distinct-site pairs closer than 1 and
+    ``occupancy_violations`` the sites holding more than ``layers``
+    qubits. Malformed input (the cases `layout_is_honest` rejects, and a
+    non-iterable coordinate list) reports ``exact_honest`` False without
+    raising.
+    """
+    report = {
+        "exact_honest": False,
+        "layers": layers if isinstance(layers, int) and not isinstance(layers, bool) else None,
+        "layers_valid": not isinstance(layers, bool)
+        and isinstance(layers, int) and layers >= 1,
+        "malformed": False,
+        "min_spacing_squared_exact": None,
+        "min_spacing_squared_float": None,
+        "min_spacing_float": None,
+        "within_float_noise": False,
+        "offending_pairs": [],
+        "occupancy_violations": [],
+    }
+    exact = _exact_points(coordinates)
+    if exact is None:
+        report["malformed"] = True
+        return report
+    occupancy = {}
+    for site in exact:
+        occupancy[site] = occupancy.get(site, 0) + 1
+    if report["layers_valid"]:
+        report["occupancy_violations"] = [
+            {"site": _site_as_json_numbers(site), "count": count,
+             "layers": layers}
+            for site, count in occupancy.items() if count > layers
+        ]
+    dimensions = {len(site) for site in exact}
+    if len(dimensions) > 1:
+        report["malformed"] = True
+        return report
+    sites = list(occupancy)
+    min_spacing_squared = None
+    for index, left in enumerate(sites):
+        for right in sites[index + 1:]:
+            squared = _squared_distance(left, right)
+            if min_spacing_squared is None or squared < min_spacing_squared:
+                min_spacing_squared = squared
+            if squared < 1:
+                report["offending_pairs"].append(
+                    [_site_as_json_numbers(left), _site_as_json_numbers(right)])
+    if min_spacing_squared is not None:
+        report["min_spacing_squared_exact"] = str(min_spacing_squared)
+        try:
+            squared_float = float(min_spacing_squared)
+        except OverflowError:
+            squared_float = float("inf")
+        report["min_spacing_squared_float"] = squared_float
+        report["min_spacing_float"] = math.sqrt(squared_float)
+        report["within_float_noise"] = bool(
+            min_spacing_squared >= _FLOAT_NOISE_SPACING_SQUARED)
+    report["exact_honest"] = bool(
+        report["layers_valid"] and not report["occupancy_violations"]
+        and not report["offending_pairs"])
+    return report
+
+def honest_rescale(coordinates, layers):
+    """Repair a supplied layout's spacing by one exact uniform rescaling.
+
+    A consumer-side supplied-layout repair (the precedent is the
+    consumer-side layout provider of spec/JUDGMENT_LAYER.md section 2d.5):
+    the rescaled layout is a *different* supplied layout, so its honesty
+    and radius are recomputed on it, never carried from the original --
+    and every distance scales by the factor, so a squared radius scales
+    by its square, exactly.
+
+    Returns ``(scaled_coordinates, factor)`` with coordinates as exact
+    ``Fraction`` lists, or ``None`` when the layout cannot be repaired
+    this way: a malformed coordinate list, an invalid layer count, sites
+    of mixed dimension, or a site holding more than ``layers`` qubits
+    (scaling cannot fix occupancy). Otherwise ``factor`` is the least
+    multiple of ``1e-9`` -- found by integer arithmetic, the pattern of
+    `radius_decimal` -- that is at least 1 and makes the exact minimum
+    distinct-site squared spacing at least 1; an already-honest layout
+    takes factor 1.
+    """
+    if isinstance(layers, bool) or not isinstance(layers, int) or layers < 1:
+        return None
+    exact = _exact_points(coordinates)
+    if exact is None or len({len(site) for site in exact}) > 1:
+        return None
+    occupancy = {}
+    for site in exact:
+        occupancy[site] = occupancy.get(site, 0) + 1
+        if occupancy[site] > layers:
+            return None
+    sites = list(occupancy)
+    if len(sites) < 2:
+        return ([list(site) for site in exact], Fraction(1))
+    min_spacing_squared = min(
+        _squared_distance(left, right)
+        for index, left in enumerate(sites) for right in sites[index + 1:])
+    if min_spacing_squared <= 0:
+        return None
+    # The least integer k with (k / 1e9)^2 * min_sq >= 1 is the ceiling
+    # square root of 1e18 / min_sq, by the integer pattern of
+    # `radius_decimal`; the factor never drops below 1.
+    target = Fraction(_RESCALE_GRID_DENOMINATOR ** 2, 1) / min_spacing_squared
+    k_needed = math.isqrt((target.numerator - 1) // target.denominator) + 1
+    factor = Fraction(max(_RESCALE_GRID_DENOMINATOR, k_needed),
+                      _RESCALE_GRID_DENOMINATOR)
+    scaled = [[factor * value for value in site] for site in exact]
+    return (scaled, factor)
 
 def layout_honest(parent):
     """Whether the parent's layout satisfies the honesty requirements (2d.3).
@@ -401,7 +623,7 @@ def export_challenge_entry(parent, state, ledger, name, construction, date,
                           trials=None, witness_trials=None, certified=False,
                           exact=False, oracle=False, seeds=None, depths=None,
                           staged=False, layout_aware=False, provenance=None,
-                          **kwargs):
+                          repair_float_noise=False, **kwargs):
     """Export only witness-backed upper bounds; interval lower bounds stay local.
 
     The entry's ``provenance`` starts from ``provenance`` when given, else from
@@ -411,6 +633,16 @@ def export_challenge_entry(parent, state, ledger, name, construction, date,
     with no provenance block (a constructor-seeded code, or a board record
     exported without one) needs ``provenance=``, and is refused with
     `Malformed` otherwise instead of failing with a ``KeyError``.
+
+    ``repair_float_noise=True`` opts in to the consumer-side supplied-layout
+    repair of `honest_rescale`: when the inherited layout is dishonest only
+    by a spacing inside the board's ``1e-9`` float band (and its occupancy
+    is within its layers), the exported layout is the rescaled layout --
+    a different supplied layout, named with its exact factor in the
+    provenance notes, at the layer count the export already carries -- and
+    exact honesty is asserted on the rescaled fractions and on the emitted
+    JSON numbers before anything is written. The default is off and the
+    inherited layout is exported unchanged.
     """
     if provenance is not None and not isinstance(provenance, dict):
         raise Malformed("provenance= must be a mapping (a board provenance "
@@ -520,11 +752,62 @@ def export_challenge_entry(parent, state, ledger, name, construction, date,
                     or layers < max_mult):
                 layout["layers"] = max(max_mult, 1)
         supports = exported["checks"]["X"] + exported["checks"]["Z"]
+        # The transported coordinates are exact Fractions internally; they
+        # become plain JSON numbers only here, at the export boundary.
+        # `parent_coordinates` is kept for the hints that preserve the
+        # parent's int/float numeric form and for the exact provenance
+        # comparison below.
+        exact_coordinates = layout.get("coordinates") or []
+        parent_locality = parent.get("locality") if isinstance(parent, dict) else None
+        parent_coordinates = (parent_locality.get("coordinates")
+                              if isinstance(parent_locality, dict) else None)
+        child_qubits = list(state.Q)
+
+        def _emit(points):
+            emitted = []
+            for index, point in enumerate(points):
+                row = []
+                for coord_index, value in enumerate(point):
+                    original = None
+                    try:
+                        original = parent_coordinates[child_qubits[index]][coord_index]
+                    except (TypeError, IndexError, KeyError):
+                        original = None
+                    row.append(_coordinate_to_json_number(value, original))
+                emitted.append(row)
+            return emitted
+
+        repaired_factor = None
+        if repair_float_noise and coords:
+            effective_layers = layout.get("layers")
+            report = layout_honesty_report(exact_coordinates, effective_layers)
+            if (report["within_float_noise"] and not report["exact_honest"]
+                    and not report["occupancy_violations"]):
+                rescaled = honest_rescale(exact_coordinates, effective_layers)
+                if rescaled is not None:
+                    scaled_coordinates, factor = rescaled
+                    if factor != 1:
+                        emitted_coordinates = _emit(scaled_coordinates)
+                        assert layout_is_honest(scaled_coordinates, effective_layers)
+                        assert layout_is_honest(emitted_coordinates, effective_layers)
+                        layout["coordinates"] = emitted_coordinates
+                        repaired_factor = factor
+        if repaired_factor is None:
+            layout["coordinates"] = _emit(exact_coordinates)
         layout["interaction_radius"] = _radius_claim(
             interaction_radius_squared(layout["coordinates"], supports)
         )
         exported["locality"] = layout
-        if layout["coordinates"] != parent["locality"]["coordinates"]:
+        if repaired_factor is not None:
+            exported["provenance"]["notes"] += (
+                " The layout is inherited from the parent and rescaled by "
+                "exact factor %s (=%s), the least multiple of 1e-9 that "
+                "repairs its float-noise spacing: the rescaled layout is a "
+                "different supplied layout, and its interaction radius was "
+                "recomputed against this entry's own checks."
+                % (repaired_factor, float(repaired_factor))
+            )
+        elif not _layouts_equal_exactly(exact_coordinates, parent_coordinates):
             exported["provenance"]["notes"] += (
                 " The layout is inherited from the parent and restricted to the "
                 "qubits the child kept."
@@ -579,7 +862,10 @@ __all__ = [
     'radius_squared_in_layout',
     'LOCALITY_CLASS_CAPS',
     '_coordinate_to_number',
+    '_coordinate_to_json_number',
     'layout_is_honest',
+    'layout_honesty_report',
+    'honest_rescale',
     'layout_honest',
     'layout_planar',
     'locality_class',

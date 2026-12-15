@@ -2,7 +2,7 @@
 
 Synthesizes bounded-radius local CSS codes on a 2D or 3D rectilinear grid as
 non-algebraic, layout-native discovery seeds matching the ``local-sat-css``
-family in ``design/LEADERBOARD_TAXONOMY.md`` §18.
+family in ``LEADERBOARD_TAXONOMY.md`` §18.
 
 Backend:
 - Uses ``python-sat`` (``pysat``) when installed and requested (``solver="auto"``

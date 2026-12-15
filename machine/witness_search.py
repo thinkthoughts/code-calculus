@@ -138,8 +138,41 @@ def coset_witness(state, side, *, iterations=DEFAULT_ITERATIONS,
 DEFAULT_INFORMATION_SET_TRIALS = 32
 
 
+def witness_backend_name(backend):
+    """The name a witness backend records itself by (``"python"`` for the
+    built-in search). Used in search records and checkpoint signatures."""
+    if backend is None:
+        return "python"
+    return (getattr(backend, "name", None) or getattr(backend, "__name__", None)
+            or type(backend).__name__)
+
+
+def _backend_witness(state, side, *, trials, seed, stop_at, backend):
+    """One injected-backend search, under the built-in search's contract."""
+    if trials == 0:
+        return None, 0
+    support, run = backend(state, side, trials=trials, seed=seed, stop_at=stop_at)
+    if isinstance(run, bool) or not isinstance(run, int) or run < 0:
+        raise ValueError("witness backend trials_run must be a nonnegative integer")
+    run = min(run, trials)
+    if support is None:
+        return None, run
+    qubits = set(state.Q)
+    try:
+        labels = tuple(sorted(int(q) for q in support))
+    except (TypeError, ValueError):
+        return None, run
+    if not labels or len(set(labels)) != len(labels) or not set(labels) <= qubits:
+        return None, run
+    try:
+        validate_witness(state, side, labels, len(labels))
+    except NoDerivation:
+        return None, run
+    return labels, run
+
+
 def information_set_witness(state, side, *, trials=DEFAULT_INFORMATION_SET_TRIALS,
-                            seed=DEFAULT_SEED, stop_at=None):
+                            seed=DEFAULT_SEED, stop_at=None, backend=None):
     """A light valid witness for `side`, found by information-set sampling.
 
     The candidates are the vectors of the kernel of the opposite-sector
@@ -155,9 +188,23 @@ def information_set_witness(state, side, *, trials=DEFAULT_INFORMATION_SET_TRIAL
     ``None`` when the sector has no logical class or no candidate validated.
     The search stops early once the best weight is at most ``stop_at``.
     Deterministic for a fixed ``seed``.
+
+    ``backend`` replaces the sampler with an injected callable
+    ``backend(state, side, *, trials, seed, stop_at) -> (support, run)``
+    (support in the state's qubit labels, or ``None``): a consumer-side
+    accelerator with its own sampling stream. Nothing is assumed about
+    its stream beyond this contract, and whatever it returns still
+    passes through `validate_witness` here, so an unsound backend can
+    only fail to find a witness, never inject one. ``None`` (default)
+    is the built-in sampler below.
     """
+    if isinstance(side, bool) or side not in ("X", "Z"):
+        raise ValueError("side must be 'X' or 'Z'")
     if isinstance(trials, bool) or not isinstance(trials, int) or trials < 0:
         raise ValueError("trials must be a nonnegative integer")
+    if backend is not None:
+        return _backend_witness(state, side, trials=trials, seed=seed,
+                                stop_at=stop_at, backend=backend)
     qubits = sorted(state.Q)
     same = [r.mask for r in state.sector_rows(side)]
     opposite = [r.mask for r in state.sector_rows("Z" if side == "X" else "X")]

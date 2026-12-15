@@ -118,6 +118,25 @@ class ConstructorLeanTests(unittest.TestCase):
         self.assertIn("theorem nonassociative_table_refused", instances)
         self.assertIn("theorem balanced_s3_left_action_refused", instances)
 
+    def test_coset_lift_has_a_production_and_instances(self):
+        term = lean_source("Term.lean")
+        evaluation = lean_source("Eval.lean")
+        updates = lean_source("CosetGroups.lean")
+        theorems = lean_source("CosetLift.lean")
+        instances = OUTPUT.read_text()
+        self.assertRegex(term, r"\|\s+liftCoset\s+:")
+        self.assertRegex(evaluation, r"\|\s+liftCoset\s+\{")
+        self.assertIn("| StateExpr.liftCoset ", evaluation)
+        self.assertRegex(updates, r"def tableCosetLiftState\b")
+        for theorem in ("cosetLift_naturalOrthogonal", "evalExpr_liftCoset_wf",
+                        "evalExpr_liftCoset_n", "evalExpr_liftCoset_k"):
+            self.assertIn("theorem %s" % theorem, theorems)
+        self.assertRegex(
+            instances, r"theorem coset_s3_state : tableCosetLiftState (.|\n)*?:= by decide")
+        self.assertIn("EvalExpr (StateExpr.liftCoset ", instances)
+        for theorem in ("coset_s3_trivial_subgroup", "coset_s3_outside_normalizer_refused"):
+            self.assertIn("theorem %s" % theorem, instances)
+
     def test_sheaf_and_polynomial_recipe_instances(self):
         instances = OUTPUT.read_text()
         for theorem in ("sheaf_torus2_k", "sheaf_twisted2_k",
@@ -145,7 +164,6 @@ class ConstructorLeanTests(unittest.TestCase):
                         "evalExpr_empty_wf", "evalExpr_free_wf",
                         "evalExpr_pullback_wf", "evalExpr_pushout_wf",
                         "evalExpr_pairPartition_wf", "evalExpr_ppScale_wf",
-                        "evalExpr_quotient_wf",
                         "evalExpr_bruhat_wf", "evalExpr_monomial_wf",
                         "evalExpr_bootstrap_wf",
                         "evalExpr_pairPartition_paired",
@@ -157,6 +175,12 @@ class ConstructorLeanTests(unittest.TestCase):
 
                         "product_naturalOrthogonal"):
             self.assertIn("theorem %s" % theorem, assembly)
+        # The A-QUOTIENT rule carries no commutation premise (section
+        # 4.86), so its well-formedness goes through quotient_commute.
+        quotient = lean_source("QuotientCommute.lean")
+        for theorem in ("evalExpr_quotient_wf", "wf_quotientState",
+                        "quotient_commute"):
+            self.assertIn("theorem %s" % theorem, quotient)
         balanced = lean_source("BalancedOverlap.lean")
         for theorem in ("balanced_overlap", "balanced_naturalOrthogonal",
                         "evalExpr_balanced_wellFormed",

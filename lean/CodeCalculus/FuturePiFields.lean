@@ -230,12 +230,12 @@ theorem constructionRecord_glue_valid {s1 s2 : CodeState} {seams : List (Sector 
     {r1 r2 : ConstructionRecord}
     (hv1 : ConstructionRecord.Valid s1 r1) (hv2 : ConstructionRecord.Valid s2 r2)
     (hQ : DisjointList s1.Q s2.Q) (hU : DisjointList s1.used s2.used)
-    (hwf : EncodingWellFormed (glueState s1 s2 seams))
+    (hseams : SeamsAdmissible (directSumState s1 s2) seams)
     (hcap : MintsWithinCapacity (s1.used ++ s2.used) seams.length) :
     ConstructionRecord.Valid (glueState s1 s2 seams)
       (ConstructionRecord.liftBinary (fun e1 e2 => StateExpr.glue e1 e2 seams) r1 r2) :=
   constructionRecord_liftBinary_valid hv1 hv2
-    (fun _ _ h1 h2 => EvalExpr.glue hQ hU hwf hcap h1 h2)
+    (fun _ _ h1 h2 => EvalExpr.glue hQ hU hseams hcap h1 h2)
 
 /-- `A-CONCAT` transport for construction records. -/
 theorem constructionRecord_concat_valid {sO sI : CodeState}

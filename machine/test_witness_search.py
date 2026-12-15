@@ -150,6 +150,42 @@ class InformationSetWitnessTest(unittest.TestCase):
         self.assertIsNotNone(support)
         self.assertEqual(run, 1)
 
+    def test_backend_receives_the_contract_and_its_witness_is_validated(self):
+        _, state, _ = _parent()
+        calls = []
+
+        def backend(st, side, *, trials, seed, stop_at):
+            calls.append((side, trials, seed, stop_at))
+            support, _run = information_set_witness(st, side, trials=trials,
+                                                    seed=seed, stop_at=stop_at)
+            # Deliberately unsorted, with an inflated run count: the
+            # wrapper sorts and caps at the budget.
+            return tuple(reversed(support)), 10 ** 9
+
+        backend.name = "fake-accel"
+        support, run = information_set_witness(state, "X", trials=24, seed=5,
+                                               stop_at=3, backend=backend)
+        self.assertEqual(calls, [("X", 24, 5, 3)])
+        self.assertEqual(run, 24)
+        self.assertEqual(list(support), sorted(support))
+        validate_witness(state, "X", support, len(support))
+        from machine.witness_search import witness_backend_name
+        self.assertEqual(witness_backend_name(backend), "fake-accel")
+        self.assertEqual(witness_backend_name(None), "python")
+
+    def test_backend_invalid_support_is_dropped_and_zero_trials_skips_it(self):
+        _, state, _ = _parent()
+
+        def bogus(st, side, *, trials, seed, stop_at):
+            if trials == 0:
+                raise AssertionError("must not be called with zero trials")
+            return (10 ** 6,), trials
+
+        self.assertEqual(information_set_witness(state, "X", trials=0, backend=bogus),
+                         (None, 0))
+        self.assertEqual(information_set_witness(state, "X", trials=7, backend=bogus),
+                         (None, 7))
+
 
 if __name__ == "__main__":
     unittest.main()

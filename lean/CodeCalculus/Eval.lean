@@ -3,6 +3,7 @@ import CodeCalculus.State
 import CodeCalculus.Term
 import CodeCalculus.Constructors
 import CodeCalculus.CayleyTables
+import CodeCalculus.CosetGroups
 import CodeCalculus.WellFormedBool
 
 namespace CodeCalculus
@@ -49,6 +50,49 @@ def directSumState (a b : CodeState) : CodeState :=
   , rows := a.rows ++ b.rows
   , used := a.used ++ b.used }
 
+/-- The sector opposite to the given one. -/
+def oppositeSector : Sector → Sector
+  | Sector.X => Sector.Z
+  | Sector.Z => Sector.X
+
+/-- The sector swap is an involution -/
+theorem oppositeSector_involutive (sec : Sector) :
+    oppositeSector (oppositeSector sec) = sec := by
+  cases sec <;> rfl
+
+
+/-- Support subset of the qubit namespace. -/
+def supportSubset (support Q : List Nat) : Prop :=
+  ∀ q, q ∈ support → q ∈ Q
+
+/-- The displayed rows of one sector. -/
+def sectorRows (s : CodeState) (sector : Sector) : List Row :=
+  s.rows.filter (fun r => r.sector = sector)
+
+/-- State update for add: append a canonically minted row. -/
+def addState (s : CodeState) (sector : Sector) (support : List Nat) : CodeState :=
+  { Q := s.Q
+  , rows := s.rows ++ [⟨canonicalMint s.used, sector, support⟩]
+  , used := s.used ++ [canonicalMint s.used] }
+
+/-! ### The seam conditions of §4.31 (`E-GLUE` premise) -/
+
+/-- The `C-ADD-CHECK` premises for one seam `(σ, sup)` against the state `s`
+    built so far: support in the namespace, without repeats and sorted;
+    commuting with every row of the opposite sector; outside the span of the
+    rows of its own sector. -/
+def SeamAdmissible (s : CodeState) (σ : Sector) (sup : List Nat) : Prop :=
+  supportSubset sup s.Q ∧ sup.Nodup ∧ sup.Pairwise (· ≤ ·) ∧
+  (∀ row ∈ s.rows, row.sector = oppositeSector σ →
+    supportIntersectionSize sup row.support % 2 = 0) ∧
+  ¬ inSpanRows s.Q (sectorRows s σ) (rowVector s.Q ⟨canonicalMint s.used, σ, sup⟩)
+
+/-- The joint seam conditions of §4.31, read in the order supplied: each seam
+    is admissible against the factor rows together with the seams before it. -/
+def SeamsAdmissible : CodeState → List (Sector × List Nat) → Prop
+  | _, [] => True
+  | s, (σ, sup) :: rest => SeamAdmissible s σ sup ∧ SeamsAdmissible (addState s σ sup) rest
+
 /-- Evaluation of state expressions. -/
 inductive EvalExpr : StateExpr → CodeState → Prop where
   | base (s : CodeState) : EvalExpr (StateExpr.base s) s
@@ -58,12 +102,15 @@ inductive EvalExpr : StateExpr → CodeState → Prop where
       EvalExpr e1 s1 → EvalExpr e2 s2 →
       EvalExpr (StateExpr.directSum e1 e2) (directSumState s1 s2)
   /-- `E-GLUE`: binary transition combining two disjoint factor states with
-      seam checks; well-formedness of the glued state is the joint premise. -/
+      seam checks. The seam premise is the order-wise `C-ADD-CHECK` reading
+      of §4.31 (`SeamsAdmissible`); well-formedness of the glued state is
+      derived from the factors' (`wf_glueState_of_seamsAdmissible`,
+      `WellFormedness.lean`), not a premise (decided 2026-12-11). -/
   | glue {e1 e2 : StateExpr} {s1 s2 : CodeState}
       {seams : List (Sector × List Nat)}
       (hQ : @DisjointList Nat _ s1.Q s2.Q)
       (hU : @DisjointList Nat _ s1.used s2.used)
-      (hwf : EncodingWellFormed (glueState s1 s2 seams))
+      (hseams : SeamsAdmissible (directSumState s1 s2) seams)
       (hcap : MintsWithinCapacity (s1.used ++ s2.used) seams.length) :
       EvalExpr e1 s1 → EvalExpr e2 s2 →
       EvalExpr (StateExpr.glue e1 e2 seams) (glueState s1 s2 seams)
@@ -228,15 +275,16 @@ inductive EvalExpr : StateExpr → CodeState → Prop where
       EvalExpr e0 s0 →
       EvalExpr (StateExpr.ppScale e0 P BX BZ) (ppScaleState s0 P BX BZ)
   /-- `A-QUOTIENT`, CSS-preserving instance (admitted 2026-11-27):
-      a well-formed parent, a finite permutation group acting freely, both
-      row spaces `G`-invariant, and commuting projected rows. -/
+      a well-formed parent, a finite permutation group acting freely, and
+      both row spaces `G`-invariant. The projected rows commute as a
+      consequence (`quotient_commute`, §4.58 Lemma B), so the rule carries
+      no commutation premise (maintainer decision 2026-12-11,
+      §4.86). -/
   | quotient {e0 : StateExpr} {s0 : CodeState} {perms : List (List (Nat × Nat))}
       (h0 : EncodingWellFormed s0)
       (hty : quotientTyped s0 perms = true)
       (hfree : quotientFree s0 perms = true)
       (hinv : quotientInvariant s0 perms = true)
-      (hcomm : naturalCommuteBool (naturalRows (quotientClasses s0 perms).length
-        (quotientVectors s0 perms)) = true)
       (hcap : MintsWithinCapacity [] (quotientState s0 perms).rows.length) :
       EvalExpr e0 s0 →
       EvalExpr (StateExpr.quotient e0 perms) (quotientState s0 perms)
@@ -296,6 +344,15 @@ inductive EvalExpr : StateExpr → CodeState → Prop where
       (hcomm : naturalCommuteBool (naturalRows n (cliffordImageVectors n b Ms gens)) = true)
       (hcap : MintsWithinCapacity [] (cliffordImageState n b Ms gens).rows.length) :
       EvalExpr (StateExpr.cliffordImage n b Ms gens) (cliffordImageState n b Ms gens)
+  /-- `L-LIFTED` with the subgroup argument (§4.49): every well-typed table,
+      subgroup, and pair of matrices whose second factor lies over the
+      normalizer evaluates. -/
+  | liftCoset {t : List (List Nat)} {gens : List Nat} {A B : List (List (List Nat))}
+      (hG : tableGroupTyped t = true)
+      (hA : tableMatrixTyped t A = true) (hB : tableMatrixTyped t B = true)
+      (hH : tableSubgroupTyped t gens = true) (hN : tableNormalizerTyped t gens B = true)
+      (hcap : MintsWithinCapacity [] (tableCosetLiftState t gens A B).rows.length) :
+      EvalExpr (StateExpr.liftCoset t gens A B) (tableCosetLiftState t gens A B)
 
 
 /-- A displayed generator is one whose identifier names a live row. -/
@@ -363,30 +420,6 @@ theorem deleteAll_rows_sublist (R : List Nat) :
 def Separated (QA : List Nat) (s : CodeState) : Prop :=
   ∀ row ∈ s.rows, (∀ q ∈ row.support, q ∈ QA) ∨ (∀ q ∈ row.support, q ∉ QA)
 
-/-- The sector opposite to the given one. -/
-def oppositeSector : Sector → Sector
-  | Sector.X => Sector.Z
-  | Sector.Z => Sector.X
-
-/-- The sector swap is an involution -/
-theorem oppositeSector_involutive (sec : Sector) :
-    oppositeSector (oppositeSector sec) = sec := by
-  cases sec <;> rfl
-
-
-/-- Support subset of the qubit namespace. -/
-def supportSubset (support Q : List Nat) : Prop :=
-  ∀ q, q ∈ support → q ∈ Q
-
-/-- The displayed rows of one sector. -/
-def sectorRows (s : CodeState) (sector : Sector) : List Row :=
-  s.rows.filter (fun r => r.sector = sector)
-
-/-- State update for add: append a canonically minted row. -/
-def addState (s : CodeState) (sector : Sector) (support : List Nat) : CodeState :=
-  { Q := s.Q
-  , rows := s.rows ++ [⟨canonicalMint s.used, sector, support⟩]
-  , used := s.used ++ [canonicalMint s.used] }
 
 /-- Index of a qubit in the qubit list, if present. -/
 def indexOfQubit : List Nat → Nat → Option Nat
@@ -1181,24 +1214,22 @@ inductive Eval : Command → CodeState → CodeState → Prop where
       (sectorRows s sector ≠ []) →
       rebaseMatrix_ok matrix (sectorRows s sector).length →
       s' = rebaseState s sector matrix →
-      EncodingWellFormed s' →
       MintsWithinCapacity s.used matrix.length →
       Eval (Command.rebase sector matrix) s s'
   | hadamard {T : List Nat} {s s' : CodeState} :
       (T.Perm s.Q ∨ T = []) →
       s' = hadamardState s T →
-      EncodingWellFormed s' →
       Eval (Command.hadamard T) s s'
   /-- `E-LOCAL-HADAMARD`, split-subset instance (`0 < |T| < |Q|`):
       a proper subset, the row-space splitting guard, the canonical update,
-      and the checked output premises (`EncodingWellFormed`, `k' = k`, mint
-      capacity) that §4.27 derives by hand. -/
+      and mint capacity. Output well-formedness and `k' = k` are derived from
+      the parent's well-formedness and the guard (`wf_splitHadamardState`,
+      `stateK_splitHadamardState`, §4.27(b)), not premises (decided
+      2026-12-11). -/
   | hadamardSplit {T : List Nat} {s s' : CodeState} :
       ProperSubset T s.Q →
       splitGuard s T = true →
       s' = splitHadamardState s T →
-      EncodingWellFormed s' →
-      stateK s' = stateK s →
       MintsWithinCapacity s.used (splitMintCount s T) →
       Eval (Command.hadamard T) s s'
   | peel {q : Nat} {tau : Sector} {r_id : Nat} {s s' : CodeState} :
@@ -1209,23 +1240,19 @@ inductive Eval : Command → CodeState → CodeState → Prop where
       (¬ ∃ row ∈ s.rows, row.sector = oppositeSector tau ∧
         row.support = [q]) →
       s' = peelState s q r_id →
-      EncodingWellFormed s' →
       Eval (Command.peel q tau r_id) s s'
   | puncture {q : Nat} {s s' : CodeState} :
       q ∈ s.Q →
       s' = punctureState s q →
-      EncodingWellFormed s' →
       Eval (Command.puncture q) s s'
   | extend {delta : List Nat} {adds : List (Sector × List Nat)} {s s' : CodeState} :
       extend_ok s delta adds →
       s' = extendState s delta adds →
-      EncodingWellFormed s' →
       MintsWithinCapacity s.used adds.length →
       Eval (Command.extend delta adds) s s'
   | cnotSwap {U : List (List Bool)} {s s' : CodeState} :
       cnotMatrix_ok U s.Q.length →
       s' = cnotSwapState s U →
-      EncodingWellFormed s' →
       Eval (Command.cnotSwap U) s s'
   /-- `E-SPLIT` (admitted 2026-11-25): separating deletion of an explicit
       displayed cut-row set `R` covering all rows crossing `QA` vs `Q \ QA`.
@@ -1293,7 +1320,7 @@ noncomputable def denoteExpr : StateExpr → Option CodeState
       match denoteExpr e1, denoteExpr e2 with
       | some s1, some s2 =>
           if DisjointList s1.Q s2.Q ∧ DisjointList s1.used s2.used ∧
-             EncodingWellFormed (glueState s1 s2 seams) ∧
+             SeamsAdmissible (directSumState s1 s2) seams ∧
              MintsWithinCapacity (s1.used ++ s2.used) seams.length then
             some (glueState s1 s2 seams)
           else none
@@ -1445,8 +1472,6 @@ noncomputable def denoteExpr : StateExpr → Option CodeState
              quotientTyped s0 perms = true ∧
              quotientFree s0 perms = true ∧
              quotientInvariant s0 perms = true ∧
-             naturalCommuteBool (naturalRows (quotientClasses s0 perms).length
-               (quotientVectors s0 perms)) = true ∧
              MintsWithinCapacity [] (quotientState s0 perms).rows.length then
             some (quotientState s0 perms)
           else none
@@ -1498,6 +1523,13 @@ noncomputable def denoteExpr : StateExpr → Option CodeState
          MintsWithinCapacity [] (cliffordImageState n b Ms gens).rows.length then
         some (cliffordImageState n b Ms gens)
       else none
+  | StateExpr.liftCoset t gens A B =>
+      if tableGroupTyped t = true ∧ tableMatrixTyped t A = true ∧
+         tableMatrixTyped t B = true ∧ tableSubgroupTyped t gens = true ∧
+         tableNormalizerTyped t gens B = true ∧
+         MintsWithinCapacity [] (tableCosetLiftState t gens A B).rows.length then
+        some (tableCosetLiftState t gens A B)
+      else none
 
 
 open Classical in
@@ -1539,16 +1571,13 @@ noncomputable def denote : Command → CodeState → Option CodeState
   | Command.rebase sector matrix, s =>
       if sectorRows s sector ≠ []
           ∧ rebaseMatrix_ok matrix (sectorRows s sector).length
-          ∧ EncodingWellFormed (rebaseState s sector matrix)
           ∧ MintsWithinCapacity s.used matrix.length then
         some (rebaseState s sector matrix)
       else none
   | Command.hadamard T, s =>
-      if (T.Perm s.Q ∨ T = []) ∧ EncodingWellFormed (hadamardState s T) then
+      if T.Perm s.Q ∨ T = [] then
         some (hadamardState s T)
       else if ProperSubset T s.Q ∧ splitGuard s T = true
-          ∧ EncodingWellFormed (splitHadamardState s T)
-          ∧ stateK (splitHadamardState s T) = stateK s
           ∧ MintsWithinCapacity s.used (splitMintCount s T) then
         some (splitHadamardState s T)
       else none
@@ -1558,23 +1587,20 @@ noncomputable def denote : Command → CodeState → Option CodeState
               row.support.contains q)
           ∧ (touchingRows s tau q).length = 1
           ∧ (¬ ∃ row ∈ s.rows, row.sector = oppositeSector tau ∧
-              row.support = [q])
-          ∧ EncodingWellFormed (peelState s q r_id) then
+              row.support = [q]) then
         some (peelState s q r_id)
       else none
   | Command.puncture q, s =>
-      if q ∈ s.Q ∧ EncodingWellFormed (punctureState s q) then
+      if q ∈ s.Q then
         some (punctureState s q)
       else none
   | Command.extend delta adds, s =>
       if extend_ok s delta adds
-          ∧ EncodingWellFormed (extendState s delta adds)
           ∧ MintsWithinCapacity s.used adds.length then
         some (extendState s delta adds)
       else none
   | Command.cnotSwap U, s =>
-      if cnotMatrix_ok U s.Q.length
-          ∧ EncodingWellFormed (cnotSwapState s U) then
+      if cnotMatrix_ok U s.Q.length then
         some (cnotSwapState s U)
       else none
   | Command.split QA R, s =>
@@ -1592,12 +1618,9 @@ noncomputable def denote : Command → CodeState → Option CodeState
       if decoupleTyped L q A gates TX TZ = true
           ∧ s.Q.length = q * (torusCells L).length
           ∧ extend_ok s (decoupleDelta s L A) (decoupleAdds s L A)
-          ∧ EncodingWellFormed (extendState s (decoupleDelta s L A) (decoupleAdds s L A))
           ∧ MintsWithinCapacity s.used (decoupleAdds s L A).length
           ∧ cnotMatrix_ok (decoupleU s L q A gates)
               (extendState s (decoupleDelta s L A) (decoupleAdds s L A)).Q.length
-          ∧ EncodingWellFormed (cnotSwapState
-              (extendState s (decoupleDelta s L A) (decoupleAdds s L A)) (decoupleU s L q A gates))
           ∧ SameSectorSpan (cnotSwapState
               (extendState s (decoupleDelta s L A) (decoupleAdds s L A)) (decoupleU s L q A gates))
               Sector.X (decouplePolyRows s L q A TX)
@@ -1619,12 +1642,12 @@ theorem eval_denoteExpr {e : StateExpr} {s : CodeState}
       · rfl
       · rename_i hNot
         exact absurd (And.intro hQ hU) hNot
-  | glue hQ hU hwf hcap _ _ ih1 ih2 =>
+  | glue hQ hU hseams hcap _ _ ih1 ih2 =>
       simp only [denoteExpr, ih1, ih2]
       split
       · rfl
       · rename_i hNot
-        exact absurd (And.intro hQ (And.intro hU (And.intro hwf hcap))) hNot
+        exact absurd (And.intro hQ (And.intro hU (And.intro hseams hcap))) hNot
   | hgp h1 h2 hcap =>
       simp only [denoteExpr]
       split
@@ -1740,12 +1763,12 @@ theorem eval_denoteExpr {e : StateExpr} {s : CodeState}
       · rfl
       · rename_i hNot
         exact absurd ⟨h0, hty, hcomm, hcap⟩ hNot
-  | quotient h0 hty hfree hinv hcomm hcap _ ih0 =>
+  | quotient h0 hty hfree hinv hcap _ ih0 =>
       simp only [denoteExpr, ih0]
       split
       · rfl
       · rename_i hNot
-        exact absurd ⟨h0, hty, hfree, hinv, hcomm, hcap⟩ hNot
+        exact absurd ⟨h0, hty, hfree, hinv, hcap⟩ hNot
   | coequalize h0 hty hcomm hcap _ ih0 =>
       simp only [denoteExpr, ih0]
       split
@@ -1782,6 +1805,12 @@ theorem eval_denoteExpr {e : StateExpr} {s : CodeState}
       · rfl
       · rename_i hNot
         exact absurd ⟨hty, hsplit, hcomm, hcap⟩ hNot
+  | liftCoset hG hA hB hH hN hcap =>
+      simp only [denoteExpr]
+      split
+      · rfl
+      · rename_i hNot
+        exact absurd ⟨hG, hA, hB, hH, hN, hcap⟩ hNot
 
 
 /-- The denotation's `some` branch has a derivation (spec §1a). -/
@@ -1826,9 +1855,9 @@ theorem denoteExpr_some_eval : ∀ (e : StateExpr) (s : CodeState),
           simp only [h1, h2] at hEq
           split at hEq
           · rename_i hDisj
-            obtain ⟨hQ, hU, hwf, hcap⟩ := hDisj
+            obtain ⟨hQ, hU, hseams, hcap⟩ := hDisj
             cases hEq
-            exact EvalExpr.glue hQ hU hwf hcap (ih1 s1 h1) (ih2 s2 h2)
+            exact EvalExpr.glue hQ hU hseams hcap (ih1 s1 h1) (ih2 s2 h2)
           · exact absurd hEq (by simp)
   | hgp H1 H2 =>
       intro s hEq
@@ -2071,9 +2100,9 @@ theorem denoteExpr_some_eval : ∀ (e : StateExpr) (s : CodeState),
         simp only [h0] at hEq
         split at hEq
         · rename_i hP
-          obtain ⟨hw0, hty, hfree, hinv, hcomm, hcap⟩ := hP
+          obtain ⟨hw0, hty, hfree, hinv, hcap⟩ := hP
           cases hEq
-          exact EvalExpr.quotient hw0 hty hfree hinv hcomm hcap (ih0 s0 h0)
+          exact EvalExpr.quotient hw0 hty hfree hinv hcap (ih0 s0 h0)
         · exact absurd hEq (by simp)
   | coequalize e0 pairs ih0 =>
       intro s hEq
@@ -2134,6 +2163,15 @@ theorem denoteExpr_some_eval : ∀ (e : StateExpr) (s : CodeState),
         cases hEq
         exact EvalExpr.cliffordImage hty hsplit hcomm hcap
       · exact absurd hEq (by simp)
+  | liftCoset t gens A B =>
+      intro s hEq
+      simp only [denoteExpr] at hEq
+      split at hEq
+      · rename_i hP
+        obtain ⟨hG, hA, hB, hH, hN, hcap⟩ := hP
+        cases hEq
+        exact EvalExpr.liftCoset hG hA hB hH hN hcap
+      · exact absurd hEq (by simp)
 
 
 /-- The derived denotation is adequate for the expression relation. -/
@@ -2165,58 +2203,51 @@ theorem eval_denote {m : Command} {s s' : CodeState}
       · rw [hs']
       · rename_i hNot
         exact absurd (⟨hq, hopp, htouch, hlen, hnodup, hids, hcov, hk, hcap⟩) hNot
-  | rebase hne hok hs' hwf hcap =>
+  | rebase hne hok hs' hcap =>
       simp only [denote]
       split
       · rw [hs']
       · rename_i hNot
-        rw [← hs'] at hNot
-        exact absurd (⟨hne, hok, hwf, hcap⟩) hNot
-  | hadamard hperm hs' hwf =>
+        exact absurd (⟨hne, hok, hcap⟩) hNot
+  | hadamard hperm hs' =>
       simp only [denote]
       split
       · rw [hs']
       · rename_i hNot
-        rw [← hs'] at hNot
-        exact absurd (⟨hperm, hwf⟩) hNot
-  | hadamardSplit hsub hguard hs' hwf hk hcap =>
+        exact absurd hperm hNot
+  | hadamardSplit hsub hguard hs' hcap =>
       simp only [denote]
       split
       · rename_i hPre
-        exact absurd hPre.1 (not_perm_or_nil_of_properSubset hsub)
+        exact absurd hPre (not_perm_or_nil_of_properSubset hsub)
       · split
         · rw [hs']
         · rename_i _ hNot
-          rw [← hs'] at hNot
-          exact absurd (⟨hsub, hguard, hwf, hk, hcap⟩) hNot
-  | peel hq hrow hlen1 hno hs' hwf =>
+          exact absurd (⟨hsub, hguard, hcap⟩) hNot
+  | peel hq hrow hlen1 hno hs' =>
       simp only [denote]
       split
       · rw [hs']
       · rename_i hNot
-        rw [← hs'] at hNot
-        exact absurd (⟨hq, hrow, hlen1, hno, hwf⟩) hNot
-  | puncture hq hs' hwf =>
+        exact absurd (⟨hq, hrow, hlen1, hno⟩) hNot
+  | puncture hq hs' =>
       simp only [denote]
       split
       · rw [hs']
       · rename_i hNot
-        rw [← hs'] at hNot
-        exact absurd (⟨hq, hwf⟩) hNot
-  | extend hok hs' hwf hcap =>
+        exact absurd hq hNot
+  | extend hok hs' hcap =>
       simp only [denote]
       split
       · rw [hs']
       · rename_i hNot
-        rw [← hs'] at hNot
-        exact absurd (⟨hok, hwf, hcap⟩) hNot
-  | cnotSwap hok hs' hwf =>
+        exact absurd (⟨hok, hcap⟩) hNot
+  | cnotSwap hok hs' =>
       simp only [denote]
       split
       · rw [hs']
       · rename_i hNot
-        rw [← hs'] at hNot
-        exact absurd (⟨hok, hwf⟩) hNot
+        exact absurd hok hNot
   | split hQAnd hQA hRnd hRdisp hcut hs' =>
       simp only [denote]
       split
@@ -2233,16 +2264,16 @@ theorem eval_denote {m : Command} {s s' : CodeState}
       cases hinner with
       | seq h1 h2 =>
           cases h1 with
-          | extend hok hs1 hwf1 hcap =>
+          | extend hok hs1 hcap =>
               cases h2 with
-              | cnotSwap hok2 hs2 hwf2 =>
+              | cnotSwap hok2 hs2 =>
                   subst hs1
                   subst hs2
                   simp only [denote]
                   split
                   · rfl
                   · rename_i hNot
-                    exact absurd ⟨hty, hlen, hok, hwf1, hcap, hok2, hwf2, hX, hZ⟩ hNot
+                    exact absurd ⟨hty, hlen, hok, hcap, hok2, hX, hZ⟩ hNot
 
 /-- The denotation's `some` branch has a derivation (spec §1a). -/
 theorem denote_some_eval : ∀ (m : Command) (s s' : CodeState),
@@ -2295,59 +2326,56 @@ theorem denote_some_eval : ∀ (m : Command) (s s' : CodeState),
       simp only [denote] at hEq
       split at hEq
       · rename_i hPre
-        obtain ⟨hne, hok, hwf, hcap⟩ := hPre
+        obtain ⟨hne, hok, hcap⟩ := hPre
         cases hEq
-        exact Eval.rebase hne hok rfl hwf hcap
+        exact Eval.rebase hne hok rfl hcap
       · exact absurd hEq (by simp)
   | hadamard T =>
       intro s s' hEq
       simp only [denote] at hEq
       split at hEq
-      · rename_i hPre
-        obtain ⟨hperm, hwf⟩ := hPre
+      · rename_i hperm
         cases hEq
-        exact Eval.hadamard hperm rfl hwf
+        exact Eval.hadamard hperm rfl
       · split at hEq
         · rename_i _ hPre
-          obtain ⟨hsub, hguard, hwf, hk, hcap⟩ := hPre
+          obtain ⟨hsub, hguard, hcap⟩ := hPre
           cases hEq
-          exact Eval.hadamardSplit hsub hguard rfl hwf hk hcap
+          exact Eval.hadamardSplit hsub hguard rfl hcap
         · exact absurd hEq (by simp)
   | peel q tau r_id =>
       intro s s' hEq
       simp only [denote] at hEq
       split at hEq
       · rename_i hPre
-        obtain ⟨hq, hrow, hlen1, hno, hwf⟩ := hPre
+        obtain ⟨hq, hrow, hlen1, hno⟩ := hPre
         cases hEq
-        exact Eval.peel hq hrow hlen1 hno rfl hwf
+        exact Eval.peel hq hrow hlen1 hno rfl
       · exact absurd hEq (by simp)
   | puncture q =>
       intro s s' hEq
       simp only [denote] at hEq
       split at hEq
-      · rename_i hPre
-        obtain ⟨hq, hwf⟩ := hPre
+      · rename_i hq
         cases hEq
-        exact Eval.puncture hq rfl hwf
+        exact Eval.puncture hq rfl
       · exact absurd hEq (by simp)
   | extend delta adds =>
       intro s s' hEq
       simp only [denote] at hEq
       split at hEq
       · rename_i hPre
-        obtain ⟨hok, hwf, hcap⟩ := hPre
+        obtain ⟨hok, hcap⟩ := hPre
         cases hEq
-        exact Eval.extend hok rfl hwf hcap
+        exact Eval.extend hok rfl hcap
       · exact absurd hEq (by simp)
   | cnotSwap U =>
       intro s s' hEq
       simp only [denote] at hEq
       split at hEq
-      · rename_i hPre
-        obtain ⟨hok, hwf⟩ := hPre
+      · rename_i hok
         cases hEq
-        exact Eval.cnotSwap hok rfl hwf
+        exact Eval.cnotSwap hok rfl
       · exact absurd hEq (by simp)
   | split QA R =>
       intro s s' hEq
@@ -2371,10 +2399,10 @@ theorem denote_some_eval : ∀ (m : Command) (s s' : CodeState),
       simp only [denote] at hEq
       split at hEq
       · rename_i hPre
-        obtain ⟨hty, hlen, hok, hwf1, hcap, hok2, hwf2, hX, hZ⟩ := hPre
+        obtain ⟨hty, hlen, hok, hcap, hok2, hX, hZ⟩ := hPre
         cases hEq
         exact Eval.decouple hty hlen
-          (Eval.seq (Eval.extend hok rfl hwf1 hcap) (Eval.cnotSwap hok2 rfl hwf2)) hX hZ
+          (Eval.seq (Eval.extend hok rfl hcap) (Eval.cnotSwap hok2 rfl)) hX hZ
       · exact absurd hEq (by simp)
 
 /-- The derived denotation is adequate for the command relation:
@@ -2411,28 +2439,28 @@ theorem eval_unique {m : Command} {s s1 s2 : CodeState}
   | rebase _ _ heq1 _ =>
       cases h2 with
       | rebase _ _ heq2 _ => rw [heq1, heq2]
-  | hadamard hp1 heq1 _ =>
+  | hadamard hp1 heq1 =>
       cases h2 with
-      | hadamard _ heq2 _ => rw [heq1, heq2]
-      | hadamardSplit hsub _ _ _ _ _ =>
+      | hadamard _ heq2 => rw [heq1, heq2]
+      | hadamardSplit hsub _ _ _ =>
           exact absurd hp1 (not_perm_or_nil_of_properSubset hsub)
-  | hadamardSplit hsub _ heq1 _ _ _ =>
+  | hadamardSplit hsub _ heq1 _ =>
       cases h2 with
-      | hadamard hp2 _ _ =>
+      | hadamard hp2 _ =>
           exact absurd hp2 (not_perm_or_nil_of_properSubset hsub)
-      | hadamardSplit _ _ heq2 _ _ _ => rw [heq1, heq2]
-  | peel _ _ _ _ heq1 _ =>
+      | hadamardSplit _ _ heq2 _ => rw [heq1, heq2]
+  | peel _ _ _ _ heq1 =>
       cases h2 with
-      | peel _ _ _ _ heq2 _ => rw [heq1, heq2]
-  | puncture _ heq1 _ =>
+      | peel _ _ _ _ heq2 => rw [heq1, heq2]
+  | puncture _ heq1 =>
       cases h2 with
-      | puncture _ heq2 _ => rw [heq1, heq2]
+      | puncture _ heq2 => rw [heq1, heq2]
   | extend _ heq1 _ =>
       cases h2 with
       | extend _ heq2 _ => rw [heq1, heq2]
-  | cnotSwap _ heq1 _ =>
+  | cnotSwap _ heq1 =>
       cases h2 with
-      | cnotSwap _ heq2 _ => rw [heq1, heq2]
+      | cnotSwap _ heq2 => rw [heq1, heq2]
   | split _ _ _ _ _ heq1 =>
       cases h2 with
       | split _ _ _ _ _ heq2 => rw [heq1, heq2]
@@ -2850,11 +2878,11 @@ theorem not_eval_hadamard_subset (s' : CodeState) :
     ¬ Eval (Command.hadamard [0]) twoQubitState s' := by
   intro h
   cases h with
-  | hadamard h1 _ _ =>
+  | hadamard h1 _ =>
       rcases h1 with hfl | hn
       · exact absurd hfl.length_eq (by decide)
       · exact absurd hn (by decide)
-  | hadamardSplit _ hguard _ _ _ _ =>
+  | hadamardSplit _ hguard _ _ =>
       exact absurd hguard (by decide)
 
 /-- A split-subset example: the Z display `{0,1,3,4}`, `{1,2}`,
@@ -2880,8 +2908,7 @@ theorem splitHadamardState_example :
 theorem eval_hadamard_split_example :
     Eval (Command.hadamard [0, 1, 2]) splitExampleState
       (splitHadamardState splitExampleState [0, 1, 2]) :=
-  Eval.hadamardSplit (by decide) (by decide) rfl
-    ((wellFormedBool_iff _).mp (by decide)) (by decide) (by decide)
+  Eval.hadamardSplit (by decide) (by decide) rfl (by decide)
 
 /-- A minting example: the X display `{0,1}`, `{0,2}`, `{0,1,2}` with
     `T = {0}`: every row is mixed; the first row's inner piece is minted. -/
@@ -2903,8 +2930,7 @@ theorem splitHadamardState_mint_example :
 theorem eval_hadamard_split_mint_example :
     Eval (Command.hadamard [0]) splitMintState
       (splitHadamardState splitMintState [0]) :=
-  Eval.hadamardSplit (by decide) (by decide) rfl
-    ((wellFormedBool_iff _).mp (by decide)) (by decide) (by decide)
+  Eval.hadamardSplit (by decide) (by decide) rfl (by decide)
 
 /-- A 4-row split example (`Q = {0..6}`, `T = {0, 1, 2}`) where reading rows
     in display order would depend on row order (changing which identifier
@@ -2948,7 +2974,7 @@ theorem not_eval_puncture_unknown :
         (punctureState twoQubitState 9) := by
   intro h
   cases h with
-  | puncture h1 _ _ =>
+  | puncture h1 _ =>
       exact absurd h1 (by decide)
 
 /-- A singular rebase matrix is refused: the constructor's `rebaseMatrix_ok`
@@ -3033,7 +3059,7 @@ theorem peelEval_Q_length {q : Nat} {tau : Sector} {r_id : Nat}
     (hWF : EncodingWellFormed s) :
     s'.Q.length = s.Q.length - 1 := by
   cases hEval with
-  | peel hq _ _ _ hs' _ =>
+  | peel hq _ _ _ hs' =>
       rw [hs']
       exact peelState_Q_length hq hWF.1
 
@@ -3058,12 +3084,21 @@ def glueExampleSeams : List (Sector × List Nat) :=
 def glueExampleRefusalSeams : List (Sector × List Nat) :=
   [(Sector.Z, [1, 2])]
 
+/-- The seam of the positive instance meets the §4.31 conditions. -/
+theorem glueExample_seamsAdmissible :
+    SeamsAdmissible (directSumState glueExampleA glueExampleB) glueExampleSeams := by
+  refine ⟨⟨by unfold supportSubset; decide, by decide, by decide, by decide, fun h => ?_⟩,
+    trivial⟩
+  have hb := (inSpanRowsBool_iff _ _ _).mpr h
+  revert hb
+  decide
+
 /-- Positive instance: gluing two disjoint factor states with one seam check
     is derivable. -/
 theorem evalExpr_glue_example :
     EvalExpr (StateExpr.glue (StateExpr.base glueExampleA) (StateExpr.base glueExampleB) glueExampleSeams)
       (glueState glueExampleA glueExampleB glueExampleSeams) :=
-  EvalExpr.glue (by decide) (by decide) ((wellFormedBool_iff _).mp (by decide)) (by decide)
+  EvalExpr.glue (by decide) (by decide) glueExample_seamsAdmissible (by decide)
     (EvalExpr.base _) (EvalExpr.base _)
 
 /-- Refusal: a seam check that anticommutes with the factor rows is refused,
@@ -3082,20 +3117,30 @@ theorem glue_example_refusal_not_wellFormed :
     ¬ EncodingWellFormed (glueState glueExampleA glueExampleB glueExampleRefusalSeams) :=
   not_encodingWellFormed_glue_example
 
-/-- An `EvalExpr.glue` proof carries `EncodingWellFormed` of its result. -/
-theorem evalExpr_glue_implies_wf {e1 e2 : StateExpr}
+/-- An `EvalExpr.glue` proof carries the §4.31 seam conditions against the
+    direct sum of the factors it evaluates. -/
+theorem evalExpr_glue_implies_seamsAdmissible {e1 e2 : StateExpr}
     {seams : List (Sector × List Nat)} {s : CodeState}
     (h : EvalExpr (StateExpr.glue e1 e2 seams) s) :
-    EncodingWellFormed s := by
+    ∃ a b, EvalExpr e1 a ∧ EvalExpr e2 b ∧ s = glueState a b seams ∧
+      SeamsAdmissible (directSumState a b) seams := by
   cases h with
-  | glue hQ hU hwf _ _ _ => exact hwf
+  | glue _ _ hseams _ h1 h2 => exact ⟨_, _, h1, h2, rfl, hseams⟩
 
-/-- Refusal at the `EvalExpr` level: the glued state is not well-formed. -/
+/-- Refusal at the `EvalExpr` level: the seam anticommutes with a factor row,
+    so the seam conditions fail (and the glued state is not well-formed,
+    `glue_example_refusal_not_wellFormed`). -/
 theorem not_evalExpr_glue_example :
     ¬ EvalExpr (StateExpr.glue (StateExpr.base glueExampleA) (StateExpr.base glueExampleB) glueExampleRefusalSeams)
       (glueState glueExampleA glueExampleB glueExampleRefusalSeams) := by
   intro h
-  exact glue_example_refusal_not_wellFormed (evalExpr_glue_implies_wf h)
+  obtain ⟨a, b, ha, hb, _, hseams⟩ := evalExpr_glue_implies_seamsAdmissible h
+  cases ha
+  cases hb
+  have hc := hseams.1.2.2.2.1 ⟨1, Sector.X, [0, 1]⟩
+    (List.mem_append_left _ List.mem_cons_self) rfl
+  revert hc
+  decide
 
 /-! ## Capacity alignment (H-4)
 
@@ -3127,14 +3172,14 @@ theorem eval_used_within_capacity {m : Command} {s s' : CodeState}
       rcases hid with h1 | h2
       · exact hs id h1
       · exact hcap id h2
-  | rebase _ _ heq _ hcap =>
+  | rebase _ _ heq hcap =>
       rw [heq]
       intro id hid
       simp only [rebaseState, List.mem_append] at hid
       rcases hid with h1 | h2
       · exact hs id h1
       · exact hcap id h2
-  | hadamard _ heq _ =>
+  | hadamard _ heq =>
       rw [heq]
       intro id hid
       unfold hadamardState at hid
@@ -3142,29 +3187,29 @@ theorem eval_used_within_capacity {m : Command} {s s' : CodeState}
       · exact hs id hid
       · simp only [swapState] at hid
         exact hs id hid
-  | hadamardSplit _ _ heq _ _ hcap =>
+  | hadamardSplit _ _ heq hcap =>
       rw [heq]
       intro id hid
       simp only [splitHadamardState, List.mem_append] at hid
       rcases hid with h1 | h2
       · exact hs id h1
       · exact hcap id h2
-  | peel _ _ _ _ heq _ =>
+  | peel _ _ _ _ heq =>
       rw [heq]
       intro id hid
       exact hs id hid
-  | puncture _ heq _ =>
+  | puncture _ heq =>
       rw [heq]
       intro id hid
       exact hs id hid
-  | extend _ heq _ hcap =>
+  | extend _ heq hcap =>
       rw [heq]
       intro id hid
       simp only [extendState, List.mem_append] at hid
       rcases hid with h1 | h2
       · exact hs id h1
       · exact hcap id h2
-  | cnotSwap _ heq _ =>
+  | cnotSwap _ heq =>
       rw [heq]
       intro id hid
       exact hs id hid

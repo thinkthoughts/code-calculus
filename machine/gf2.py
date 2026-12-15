@@ -39,6 +39,43 @@ def in_span(value, vectors):
     return value == 0
 
 
+def nullspace_basis(row_masks, ncols):
+    """Deterministic RREF basis of the GF(2) kernel of ``row_masks``.
+
+    ``row_masks`` are bitmasks over columns ``0..ncols-1``; the returned
+    list of bitmasks over the same columns spans
+    ``{x : <r, x> = 0 for every row r}``, one vector per free column in
+    increasing column order. Promoted from the private RREF kernel helper
+    in `machine/constructors.py` because the homotopy-transport premise
+    (`spec/JUDGMENT_LAYER.md` §2p) decides cycle spaces with it.
+    """
+    if isinstance(ncols, bool) or not isinstance(ncols, int) or ncols < 0:
+        raise ValueError("ncols must be a nonnegative integer")
+    rref = []
+    for m in row_masks:
+        v = int(m)
+        if v >> ncols:
+            raise ValueError("row mask exceeds ncols columns")
+        for pcol, pmask in rref:
+            if (v >> pcol) & 1:
+                v ^= pmask
+        if v:
+            pcol = (v & -v).bit_length() - 1
+            rref = [(c, rm ^ v if (rm >> pcol) & 1 else rm) for c, rm in rref]
+            rref.append((pcol, v))
+    pivot_cols = {c for c, _ in rref}
+    basis_out = []
+    for f in range(ncols):
+        if f in pivot_cols:
+            continue
+        vec = 1 << f
+        for pcol, pmask in rref:
+            if (pmask >> f) & 1:
+                vec |= 1 << pcol
+        basis_out.append(vec)
+    return basis_out
+
+
 _basis_tuple = _basis_tuple_cached
 _basis = basis
 _rank = rank
@@ -50,6 +87,7 @@ __all__ = [
     "basis",
     "rank",
     "in_span",
+    "nullspace_basis",
     "_basis_tuple",
     "_basis",
     "_rank",

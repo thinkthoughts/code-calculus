@@ -34,6 +34,7 @@ better presentation exists.
 
 from __future__ import annotations
 
+import time
 from fractions import Fraction
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -364,6 +365,86 @@ def presentation_candidates(
                         }
 
 
+def column_automorphism_moves(
+    state: CodeState,
+    *,
+    include_swaps: bool = False,
+    budget: Optional[int] = None,
+    max_pairs: Optional[int] = None,
+    deadline: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Single-column moves that fix both side row spaces, with a budget.
+
+    The public face of the probe the layout path search needs: one
+    elementary column CNOT (``I + e_{i,j}``) and, with ``include_swaps``,
+    one single column swap that fix both side row spaces are the moves
+    ``C-COLUMN-CNOT`` admits at one step, and the family is exactly the
+    column-automorphism family ``presentation_candidates`` enumerates. The
+    raw enumeration is O(n^2) dense row-space recomputations, which at
+    n = 252 outgrew a 900 s cap in the calculus-smellcheck-2026-12-09 lane
+    F probe; this function bounds the work three ways and reports what it
+    scanned.
+
+    - ``budget``: stop after this many moves are found.
+    - ``max_pairs``: scan at most this many of the candidate pairs, taken
+      with a fixed stride so a bounded scan is deterministic and a resumed
+      scan sees the same pairs.
+    - ``deadline``: a ``time.monotonic()`` value; the check runs between
+      pairs, so one call overruns by at most one pair's work.
+
+    Returns ``{"moves": [...], "pairs_scanned": int, "pairs_total": int,
+    "truncated": bool, "seconds": float}``, each move the operation dict
+    ``{"op": "C-COLUMN-CNOT", "U": matrix}`` that ``apply_operation`` takes.
+    Search control only: nothing here changes a ledger.
+    """
+    started = time.monotonic()
+    n = state.n()
+    h_x, h_z = _state_to_matrices(state)
+    idx_spaces = (_matrix_rowspace_basis(h_x), _matrix_rowspace_basis(h_z))
+
+    candidates: List[Tuple[int, int, bool]] = []
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                candidates.append((i, j, False))
+    if include_swaps:
+        for i in range(n):
+            for j in range(i + 1, n):
+                candidates.append((i, j, True))
+    pairs_total = len(candidates)
+    if max_pairs is not None and max_pairs < pairs_total:
+        stride = pairs_total / float(max_pairs)
+        candidates = [candidates[min(int(k * stride), pairs_total - 1)]
+                      for k in range(max_pairs)]
+
+    moves: List[Dict[str, Any]] = []
+    scanned = 0
+    for i, j, is_swap in candidates:
+        scanned += 1
+        u = [[0 if a != b else 1 for b in range(n)] for a in range(n)]
+        if is_swap:
+            u[i][i] = 0
+            u[j][j] = 0
+            u[i][j] = 1
+            u[j][i] = 1
+        else:
+            u[i][j] = 1
+        xp, zp = transform_matrices(h_x, h_z, u)
+        if (_matrix_rowspace_basis(xp), _matrix_rowspace_basis(zp)) == idx_spaces:
+            moves.append({"op": "C-COLUMN-CNOT", "U": u})
+            if budget is not None and len(moves) >= budget:
+                break
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+    return {
+        "moves": moves,
+        "pairs_scanned": scanned,
+        "pairs_total": pairs_total,
+        "truncated": scanned < pairs_total,
+        "seconds": round(time.monotonic() - started, 3),
+    }
+
+
 def search_presentations(
     state: CodeState,
     ledger,
@@ -375,6 +456,8 @@ def search_presentations(
     method: str = "spectral",
     include_column_cnot: bool = True,
     include_row_mix: bool = True,
+    include_candidates: bool = True,
+    top_k: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Run a budget-qualified presentation search over ``state``.
 
@@ -386,6 +469,15 @@ def search_presentations(
     when ``layout`` was caller-supplied, so a layout swap is never reported as a
     presentation improvement.
 
+    ``include_candidates=False`` omits the per-candidate payload (each holds a
+    full operation matrix and the child state) from the report; ``top_k``
+    keeps only the ``top_k`` best candidates ranked by ``(w, r)``, parent
+    last. The full payload serialized an unbounded report once: the
+    calculus-smellcheck-2026-12-09 lane E probe wrote a 50 MB ``laneE.json``
+    of mostly identity matrices. The defaults keep the report the earlier
+    consumers read; a caller that only needs the summary sets
+    ``include_candidates=False``.
+
     Reports per parent:
     - ``presentations_evaluated``
     - ``best_w`` and ``best_r``
@@ -393,6 +485,8 @@ def search_presentations(
     - ``budget`` and ``truncated``
     - ``status`` and explicit budget-qualified-negative ``note`` when no tighter
       presentation is found within budget.
+    - ``candidates`` (unless ``include_candidates=False``) and
+      ``candidates_dropped`` (the number ``top_k`` left out).
     """
     from machine.planner import new_applicability_record, plan
 
@@ -479,6 +573,8 @@ def search_presentations(
             "that no better presentation exists." % (budget, evaluated)
         )
 
+    trimmed = _trim_candidates(pres_results, top_k)
+    carried = len(trimmed) if include_candidates else 0
     return {
         "presentations_evaluated": evaluated,
         "parent_w": parent_w,
@@ -492,5 +588,20 @@ def search_presentations(
         "truncated": truncated,
         "status": status,
         "note": note,
-        "candidates": pres_results,
+        "candidates": trimmed if include_candidates else None,
+        "candidates_dropped": max(0, len(pres_results) - carried),
+        "include_candidates": include_candidates,
     }
+
+
+def _trim_candidates(pres_results, top_k):
+    """The candidate list a report carries: best-first when ``top_k`` is
+    given, everything otherwise. The parent's own last-place entry counts
+    against the cap, so ``top_k`` never drops an improving candidate."""
+    if top_k is None:
+        return list(pres_results)
+    ranked = sorted(
+        pres_results,
+        key=lambda r: (max_row_weight(r["state"]), r["layout_info"]["radius"]),
+    )
+    return ranked[:top_k]

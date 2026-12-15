@@ -262,14 +262,14 @@
     {
       "id": "X-SYMPLECTIC-DOUBLE",
       "name": "Symplectic doubling (general stabilizer to CSS)",
-      "layer": "extended-state-model-deferred",
-      "contract_status": "taxonomy-only"
+      "layer": "extended-state-model (line stdStab-1)",
+      "contract_status": "contract-proved"
     },
     {
       "id": "X-SYMPLECTIC-HALVE",
       "name": "Symplectic halving (CSS to general stabilizer)",
-      "layer": "extended-state-model-deferred",
-      "contract_status": "taxonomy-only"
+      "layer": "extended-state-model (line stdStab-1)",
+      "contract_status": "contract-proved"
     },
     {
       "id": "X-DRESSED-QUOTIENT",

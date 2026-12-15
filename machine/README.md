@@ -93,13 +93,50 @@ proofs.
   `plan` result and campaign record, says whether each lower endpoint is
   unchanged, raised, lowered, or vacuous (an infinite endpoint, `k = 0`)
   across the step.
-- `symplectic_calculus.py` — **Experimental / Not Admitted** (no default path). Machine-side companion for general (non-CSS)
+- `symplectic_calculus.py` — off the default consumer path; driven opt-in by
+ the stabilizer-sort frontier search below. Machine-side companion for general (non-CSS)
  stabilizer codes: the symplectic state, the move set (`SYM-SKIP`,
  `SYM-DELETE-CHECK`, `SYM-ADD-CHECK`, `SYM-DIRECT-SUM`, and the cross-layer
  `X-SYMPLECTIC-DOUBLE` and `X-SYMPLECTIC-HALVE`), and the Pauli-distance
- ledger. Not an admitted calculus layer: Gate 6 was ratified on 2026-11-19
- with the extended-state layer refused (`spec/GATES.md`), and the companion
- interval rules are not part of this repository.
+ ledger. Since 2026-12-11 the two cross-layer moves are admitted on line
+ `stdStab-1` (`spec/VERSIONING.md` §4.3), at `contract-proved` since
+ 2026-12-13, and its `SYM-`
+ kernel moves are the admitted stabilizer-sort kernel commands
+ (`spec/OPERATIONAL_SEMANTICS.md` §2, *Stabilizer-sort kernel rules*). This
+ module is a derived transcription of those cards (`OBL-STDSTAB-1-CONTRACT`
+ item 8): doubled and halved qubits are labelled by card position, and the
+ halving data is an ordered list of pairs. `Q` is kept in written order and a
+ direct sum's namespace is the concatenation `Q₁ ++ Q₂`, because
+ `X-SYMPLECTIC-DOUBLE` reads that order (`≡` is not a congruence for it,
+ maintainer decision of 2026-12-12). Its interval
+ rules agree with `spec/JUDGMENT_LAYER.md` §2o. It stays off the default
+ consumer path (`priced_calculus.py` evaluates CSS states only). It also
+ ingests and exports stabilizer challenge entries
+ (`SymplecticState.from_challenge`, `to_challenge_checks`;
+ `SymplecticLedger.from_challenge` reads only the entry's Pauli witness) and
+ draws seeded random stabilizer-sort states (`random_stabilizer_state`).
+- Stabilizer-sort frontier search, opt-in: a campaign with no
+ stabilizer source, family or seed is unchanged. `stabilizer_source.py`
+ (`StabilizerSource`) proposes `SYM-DELETE-CHECK`, `SYM-ADD-CHECK`,
+ `SYM-DIRECT-SUM`, `X-SYMPLECTIC-DOUBLE` and `X-SYMPLECTIC-HALVE` children
+ from the beam; `halving_data.py` supplies the halving data by search (the
+ doubled shape, then a budgeted finder; the transition checks the premise)
+ and the data rides on each halved child's provenance and lineage;
+ `pauli_search.py` is the Pauli witness search (bounded enumeration by Pauli
+ weight, then information-set sampling of the symplectic centralizer) and the
+ search-control connectivity over Pauli supports, which is not the calculus
+ property κ. `frontier_search.py` dispatches witness search, connectivity and
+ report fields on the candidate's sort and, with `stabilizer_board=`, judges
+ a stabilizer-sort candidate against the stabilizer leaderboard
+ (`board.stabilizer_board_entries`). `plan` stays CSS-only and refuses a
+ stabilizer-sort state and the cross-sort families. A stabilizer find goes to
+ the gate as a `code_type: "stabilizer"` entry (`challenge_gate`). The
+ modules read the stabilizer sort by shape and do not import
+ `symplectic_calculus.py` (an import-boundary check in the development
+ repository enforces this); halving
+ takes the transition as the injected `halve=` callable.
+ `experiments/stabilizer_frontier_run.py` runs a campaign and checks small
+ finds against the exhaustive oracles (a test, never a lower bound).
 - Campaigns: use `run_campaign` rather than a hand-rolled loop over `plan`.
  It takes a `verifier` callable for deep refutation, which drops a child
  whose returned distance differs from its witnessed upper endpoint in
@@ -173,6 +210,29 @@ proofs.
   mapping from ID to `True` or a configuration dict, which can also leave a
   default family out. The legacy keywords (`add_check=`, `rebase=`, ...)
   resolve to the same batches.
+- **One-step children (`one_step.py`):** for a campaign script that applies
+  each family once to a parent. `one_step_children(state, ledger, ...)` yields
+  one proposal per candidate, lazily: the operation with its row identifiers,
+  the child with `(n, k, w)` and checks hash, its transported ledger, the
+  parent witnesses that did not survive, or the refusal. `w_max`, `min_upper`
+  and a `prefilter` callback drop a peel or graft before the child is built,
+  from its display weight and `carried_ceiling`; `graft_order` is `"natural"`,
+  `"best"` or `"all"`; `counts` is filled with per-family totals.
+  `resolve_move(state, op, sector, qubit, order)` applies one qubit-keyed move.
+  Enumeration order, class representatives, chain order and filters are search
+  control: they widen no admitted operation, a proposal is a child only as the
+  value of `apply_operation`, and its ledger only as the value of
+  `DistanceLedger.propagate`. Deduplication by colour class is a heuristic and
+  can lose an inequivalent child (`dedup_classes=False` tries every qubit).
+- **Import report and export (`state.py`, `ingestion.py`):**
+  `CodeState.from_challenge_with_report` (and `ingest_with_report`) return,
+  with the state, an `ImportReport` that maps each presented row to its
+  `Row.id` or, for a dependent row the import dropped, to the retained rows it
+  is the sum of. `CodeState.renumber_qubits` closes the gap a peel, graft or
+  puncture leaves in the labels, and `export_challenge(state, witnesses)`
+  writes the state as a challenge presentation on `0 .. n - 1`, with the qubit
+  and row maps, the witnesses carried by them, and `transport_recipe` for
+  operations written against the state.
 - **Frontier search (`discovery_sources.py`, `frontier_search.py`):** the
   alternative to `run_campaign`'s greedy descent. Candidates come from three
   sources: `UnarySource` (registry families on the states the search keeps),
@@ -237,6 +297,137 @@ proofs.
   `n`-scaled `depth_schedule`; a survivor's distance is an upper bound and
   the candidate a prediction. Sources `neighbourhood` and
   `neighbourhood-same-d` in `frontier_search_run.py`.
+- **Verification ladder (`verification_ladder.py`):** the stages a
+  frontier-search candidate climbs are the witness search, the confirmation,
+  the gate and an optional deep check. A flat 2,000-trial confirmation is too
+  shallow above about 250 qubits, so `FrontierSearch(confirm="scaled")` lets
+  the confirmation's trials grow with `n` and the board threshold
+  (`--confirm scaled`), and `deep_verifier=` adds a long refutation search
+  after the gate: `challenge_gate.challenge_deep_verifier` runs the
+  challenge's `verify/heuristic_certify.py` (`--deep-trials N`). The deep
+  check runs on each find as it appears, or later through
+  `deep_check_pending` (`--deep-mode deferred`), which removes refuted finds
+  and restores the ones they had displaced. A lighter logical lowers the
+  candidate's `d` or refutes it (`refuted on deep check`); its witness enters
+  the ledger only through the consumer's transport, and a number without a
+  validated witness changes no ledger. Each candidate records its stages
+  (`ladder`, `highest_stage`), which the report shows when a ladder option is
+  in use, and `YieldAllocation(reward="deepest")` rewards only what survived
+  the deepest stage, taking a reward back when a deferred check refutes the
+  find (the default reward whenever a deep verifier is set). Scaled
+  confirmation saturates at its 20,000-trial cap at large `n`; past that the
+  deep check is what looks deeper. Surviving every stage is not evidence of
+  a distance: `d` stays a witness upper bound.
+  `challenge_deep_verifier(..., seeds=[...])` runs the check once per seed and
+  combines the answers (`combine_deep_reports`): the lightest weight found,
+  `refuted` when any seed refutes, `corroborated` only when every seed
+  answers and corroborates, and `seed_reports` per seed.
+  `attach_witnesses=True` records the answer's witnesses on the ledger it
+  is handed through `record_witness`, which re-validates each support; a
+  refused support is counted in `witnesses_dropped`, and one lighter than a
+  carried lower endpoint is reported in `witnesses_conflicting` and not
+  written.
+- **Long runs (`search_checkpoint.py`, `candidate_store.py`):**
+  `FrontierSearch.run(seconds=, round_seconds=, checkpoint=)` bounds a run in
+  time, caps one round's proposal for a source that takes a deadline (the
+  board neighbourhoods, whose single round could otherwise last minutes), and
+  rewrites a checkpoint as it goes; `FrontierSearch.resume(path)` continues
+  from it in a new process, in a search built the same way (a different
+  board, source set or search setting is refused). A source declares its
+  position with `checkpoint_attrs` or `checkpoint_state`/`restore_state`; one
+  that declares neither starts over, and the restored fingerprints make the
+  search count its repeats as duplicates. The checkpoint is a `pickle` file:
+  load only one this machine wrote. `FrontierSearch(store=CandidateStore(path))`
+  appends every evaluated candidate to a JSON-lines file with its status,
+  ladder and provenance, and a promising candidate's checks, so finds outlive
+  the run (`CandidateStore.finds`, `.document`) and, with `skip_stored`, a
+  later run does not evaluate them again. `frontier_search.refine_search` is
+  the engine on one code with the unary moves and a beam of one: the greedy
+  campaign's refining role with this search's ladder, store and checkpoints
+  (`run_campaign` keeps distance targets, staged depths and priced moves).
+  CLI: `--seconds`, `--round-seconds`, `--checkpoint` (continues when the
+  file exists; `--fresh` starts over; `--rounds` is the total across
+  resumes), `--store`, `--skip-stored`.
+- **Lower endpoints in the search (`search_lower_bounds.py`):** by default
+  every seed loads from a board entry file with no lower endpoint, so no
+  candidate has one. `--parent-pool MANIFEST` loads seed parents and factors
+  through `parent_pool.ledger_from_record`, which reads a record's certified
+  tier (`exact`, `lower_bounded`) as a supplied lower bound; the unary
+  moves' own transport then carries it to their children
+  (the search lower-bound audit of 2026-12-06 lists what each operation
+  gives), and `--constructor-cells` lets the `L-HGP` samplers read the cell
+  the repository computes. A find with a nonzero lower endpoint reports
+  `d_lower`, `d_lower_X`, `d_lower_Z` and `d_lower_basis`, the ledger's
+  conditions naming every input it rests on; `d_lower == d` reads "closed
+  relative to the listed inputs", followed by the inputs' tier or kind (for
+  example "(tier lower_bounded)"), never exact or verified, because the
+  consumer checks a supplied bound's shape and not its truth. A candidate
+  whose witness search finds a validated witness lighter than a carried
+  lower endpoint is `contradicted` (an input is false) and is listed in the
+  report with the clash and its inputs, where it used to count as `refused`
+  or, at confirmation, stay promising. The inputs behind the clash are then
+  contradicted for the rest of the run, checkpoints included: a later
+  candidate resting on one is searched with every lower endpoint withdrawn
+  (`lower_withdrawn` per source, `children_withdrawn` in `seeding`), and
+  `contradicted_inputs` groups the contradictions by input, which is what
+  a maintainer corrects in the pool. A lower endpoint does not change
+  which candidates are promising. A board entry's `distance.d`, a gate pass
+  and a predicted product distance are never read as lower endpoints.
+- **Glue children's lower endpoints (`--glue-lower-bounds`):**
+  `GlueSource(..., carry_lower=True)` gives each `E-GLUE` child the lower
+  endpoints `spec/JUDGMENT_LAYER.md` §2b states without a certificate: in
+  every sector and the full distance, the minimum of the factors'. The ledger
+  is derived by the transport the glue factors through
+  (`composite_sources.glue_child_ledger`): `C-DIRECT-SUM` on the two factors,
+  then one `C-ADD-CHECK` per seam check, with a check that the final rows
+  equal the glue child's; factor witnesses are kept only where they survive
+  every seam check. `DistanceLedger.glue_lower_bounds(other, left_state,
+  right_state, seams, child_state)` is the certificate-free half of the
+  `E-GLUE` transformer (lower endpoints, plus factor witnesses revalidated in
+  the child, with a condition saying it is not an admitted `E-GLUE`
+  evaluation); it refuses unless the child equals the direct sum with the
+  seam checks added. Both routes raise the full lower endpoint to the
+  minimum of the sector lower endpoints (`d = min(d_X, d_Z)`), so they give
+  the same endpoints. The provenance names the derivation (`lower_derivation`), and the source's
+  `diagnostics` count carried children and fallbacks. No seam certificate is
+  read or made, and `DistanceLedger.glue` still refuses without one. The
+  endpoints are nonzero only for factors that carry one, so the option pays
+  with `--parent-pool`. Off by default: every glue child then starts at
+  `[0, +inf)` as before.
+- **Targets (`search_targets.py`):** `FrontierSearch(targets=[...])`, or
+  `--target 'n=240:320,k>=4,w<=8,d>=26'` (repeatable), names the board cells
+  to reach. A target's threshold at `(n, k, w)` is the larger of the board
+  threshold `reach_threshold` and its own `d` floor; a point's headroom is
+  `d` minus that threshold. A candidate whose `(n, k, w)` is in no target is
+  `off target` before any witness search is spent on it, and one whose
+  upper bound (after every ladder stage) is below its targets' thresholds is
+  `below target`. `FactorSource` drops pairs whose predicted `(n, k, w)` is
+  off target or whose predicted upper bound cannot reach, and ranks the rest
+  by predicted headroom; `NeighbourhoodSource` skips parents whose `n` no
+  target admits (its moves keep `n`) and prunes against the target
+  threshold. Kept states are ordered by headroom after the promising flag.
+  The report lists per target the candidates in it, those below it, those
+  that reached it and the best point. A positive headroom says a candidate
+  may reach a target: its `d` is an upper bound. Off-target children leave a
+  sample of where they landed, `off_target_points` (up to eight distinct
+  `(n, k, w)` points with counts, the rest under `other`), in the search's
+  per-source stats, `NeighbourhoodSource`'s per-family stats and
+  `FactorSource.diagnostics()`, so a misaimed target shows in one look.
+- **Lineage (`search_lineage.py`):** `FrontierSearch(lineage=True)`
+  (`--lineage`) records for every candidate its root (a board entry, seed or
+  factor) and the moves from it through the states the search kept, read
+  from the parent each source names (`parent`, `cover_of`, `factors`); a
+  find reports `lineage` and `depth`, and the store keeps them.
+  `max_depth` (`--max-depth`) makes a deeper candidate `too deep` before its
+  witness search. Moves that read the beam (unary, quotient, two-block
+  lift) already chain; two options let the board-seeded sources build on
+  the search's own finds: `NeighbourhoodSource(adopt_finds=True,
+  max_adopted=)` (`--adopt-finds`) turns its promising finds into parents,
+  so their one-move neighbours (two moves from the board entry) are
+  enumerated next, and `FactorSource(grow=True, grow_max_n=)`
+  (`--grow-factors MAX_N`) takes small promising finds into the factor
+  library and queues their pairs. Checkpoints keep adopted parents, the
+  grown library and the lineages.
  Sector-swap exploitation is
  `sector_swap_exploitation` in `priced_calculus.py`, which applies
  `E-LOCAL-HADAMARD` at `T=Q` when the carried ledger says the other sector
@@ -381,7 +572,14 @@ proofs.
   `seed_discovery_loop`), extending `constructors.constructor_seed_specs`
   beyond `max_qubits <= 8`. Constructed ledgers start at `[0, +inf)` by
   default (`include_cells=False`); `A-PRODUCT` never emits a cell without a
-  caller's display certificate.
+  caller's display certificate. `seed_discovery_loop`'s `budget` is per
+  parent by default; `budget_scope="shared"` makes it one verifier budget
+  split across constructors, round-robin or by the policy
+  (`allocation="policy"`), through `discovery_loop.spend_shared_budget`.
+  `discovery_step`, `bounded_search` and `seed_discovery_loop` pass every
+  verification outcome to the policy's `observe_outcome`
+  (`DecisionRouter.observe`; `feedback=False` turns it off). That changes
+  only the policy's later ordering, never a verdict or an interval.
 - `constructor_bounds.py`: opt-in, source-tagged analytical
   `constructor_cell`, `lower_bounds`, and `intervals` builders for
   `L-HGP`, `L-MONOMIAL`, `PP-SCALE`, and `L-LIFTED` (`enrich_constructor_spec`,
@@ -427,7 +625,7 @@ proofs.
  violations; committed baseline recorded at
  `experiments/stress_campaign_report.json` (whitelisted in `.gitignore`);
  PR CI runs fast smoke-sized trials in `test_stress_campaign.py` and the full
- battery runs weekly in `.github/workflows/weekly.yml`; empirical
+ battery runs weekly in the development repository's CI; empirical
  falsification only, never a proof),
  the symplectic-conformance harness
  (`symplectic_conformance_harness.py`, with the exhaustive Pauli-distance

@@ -627,14 +627,9 @@ theorem evalExpr_pushout_wf {e1 e2 eS : StateExpr} {psi1 psi2 : List (Nat × Nat
   | pushout _ _ _ _ _ _ hcomm _ _ _ _ =>
       exact wf_constructedState _ _ (naturalOrthogonal_of_commuteBool hcomm)
 
-/-- `A-QUOTIENT` (CSS-preserving instance): every evaluation
-    yields a well-formed state. -/
-theorem evalExpr_quotient_wf {e0 : StateExpr} {perms : List (List (Nat × Nat))}
-    {s : CodeState} (h : EvalExpr (StateExpr.quotient e0 perms) s) :
-    EncodingWellFormed s := by
-  cases h with
-  | quotient _ _ _ _ hcomm _ _ =>
-      exact wf_constructedState _ _ (naturalOrthogonal_of_commuteBool hcomm)
+/- `A-QUOTIENT` (CSS-preserving instance): `evalExpr_quotient_wf` is in
+   `QuotientCommute.lean`, since the rule carries no commutation premise and
+   the output's well-formedness goes through `quotient_commute`. -/
 
 /-- `A-QUOTIENT` (self-zipping coequalizer instance): every
     evaluation yields a well-formed state. -/

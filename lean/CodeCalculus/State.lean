@@ -435,6 +435,6 @@ def wellFormedBool (s : CodeState) : Bool :=
 -- (and its pointwise form `rankOf_identifierAt_of_lt`): every valid rank
 -- renders to a name that parses back to the same rank. The proof is checked
 -- by the kernel and depends on `propext` and `Quot.sound` only. This discharges `the issue tracker` item 8 and the 2026-10-22
--- diary gate on fixture conformance.
+-- decision-log gate on fixture conformance.
 
 end CodeCalculus

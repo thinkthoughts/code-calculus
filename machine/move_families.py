@@ -10,11 +10,22 @@ parameter to `plan`.
 
 Search control only: a family decides which operations are tried, never
 what a transition does or what the ledger carries.
+
+The `C-DELETE-CHECK` and `C-ADD-CHECK` enumerators dispatch on the sort of
+the state they are handed: on a CSS state they yield the CSS operations, on
+a stabilizer-sort state (`stdStab-1`) they yield the `SYM-*` machine-side
+operations. Selecting those families on a stabilizer-sort state therefore
+enumerates stabilizer-sort moves; `plan` itself remains CSS-only and
+refuses a stabilizer-sort state and the cross-sort families
+(`X-SYMPLECTIC-DOUBLE`, `X-SYMPLECTIC-HALVE`, stage ``"cross-sort"``), which
+`machine.stabilizer_source.StabilizerSource` proposes.
 """
 
+import itertools
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Optional
 
+from machine.intervals import NoDerivation
 from machine.state import Malformed
 
 
@@ -28,9 +39,10 @@ class MoveFamily:
     """A move family the planner can propose.
 
     ``stage`` is ``"enumerate"`` for the unary families `candidate_moves`
-    yields from ``enumerate``, and ``"plan"`` for those `plan` adds itself
+    yields from ``enumerate``, ``"plan"`` for those `plan` adds itself
     (the sector swap, quotients, decoupling) or builds from a second factor
-    (``arity`` 2, through ``factor_pool``).  ``config`` holds the default
+    (``arity`` 2, through ``factor_pool``), and ``"cross-sort"`` for the
+    sort-changing commands `StabilizerSource` proposes.  ``config`` holds the default
     bounds a caller's per-family configuration may override.
     """
 
@@ -43,7 +55,88 @@ class MoveFamily:
     config: Mapping[str, int] = field(default_factory=dict)
 
 
+def _is_stabilizer_sort_state(state):
+    """Whether ``state`` is a stabilizer-sort state, detected by shape.
+
+    A CSS state exposes ``sector_rows``; a stabilizer-sort state
+    (`machine/symplectic_calculus.py`, line `stdStab-1`) does not. The
+    detection is duck-typed on purpose: the development repository's
+    import-boundary check forbids production modules from
+    importing the experimental symplectic module, so the sort dispatch here
+    must not import it. The families themselves are keyed by taxonomy ID
+    (`C-DELETE-CHECK`, `C-ADD-CHECK` read on either sort); the yielded
+    operation names are the machine-side `SYM-*` names on the stabilizer
+    sort.
+    """
+    return not hasattr(state, "sector_rows")
+
+
+def _sym_delete_candidates(state, structural=True, diagnostics=None):
+    """Yield `SYM-DELETE-CHECK` candidates on a stabilizer-sort state.
+
+    Mirrors the CSS deletion screen: with ``structural``, a deletion that
+    would free a bare qubit (a qubit in no remaining row, column weight 1
+    in the deleted row) is skipped, since such a child's Pauli distance is
+    exactly 1. Applicability itself is settled by the transition.
+    """
+    weights = {q: 0 for q in state.Q}
+    for row in state.rows:
+        for q in set(row.x) | set(row.z):
+            weights[q] = weights.get(q, 0) + 1
+    for row in state.rows:
+        support = set(row.x) | set(row.z)
+        if structural and any(weights.get(q, 0) == 1 for q in support):
+            if diagnostics is not None and "C-DELETE-CHECK" in diagnostics:
+                diagnostics["C-DELETE-CHECK"]["enumerated"] += 1
+                diagnostics["C-DELETE-CHECK"]["screened"] += 1
+            continue
+        yield {"op": "SYM-DELETE-CHECK", "row_id": row.id}
+
+
+def _sym_add_candidates(state, *, max_weight=2, budget=64, diagnostics=None):
+    """Yield up to ``budget`` `SYM-ADD-CHECK` moves, lightest Pauli weight first.
+
+    Pauli pairs are enumerated by weight (support, then the per-qubit
+    X/Y/Z choice) in written ``Q`` order. A pair is kept exactly when
+    ``state.add_check`` accepts it (commutes with every row, outside the
+    span, canonical mint) — applicability is settled by the transition
+    itself, as for the CSS peel candidates. Enumeration stops after
+    ``max(4096, 64 * budget)`` examined pairs (mirroring the CSS
+    add-check cap) or ``budget`` yields, marking the family ``truncated``
+    in diagnostics either way.
+    """
+    examined_cap = max(4096, 64 * budget)
+    examined = 0
+    count = 0
+    labels = list(state.Q)
+    for weight in range(1, min(max_weight, len(labels)) + 1):
+        for support in itertools.combinations(labels, weight):
+            for kinds in itertools.product("XYZ", repeat=weight):
+                examined += 1
+                if examined > examined_cap:
+                    if diagnostics is not None and "C-ADD-CHECK" in diagnostics:
+                        diagnostics["C-ADD-CHECK"]["truncated"] = True
+                    return
+                x = tuple(sorted(q for q, kind in zip(support, kinds)
+                                   if kind in "XY"))
+                z = tuple(sorted(q for q, kind in zip(support, kinds)
+                                   if kind in "ZY"))
+                try:
+                    state.add_check(x, z)
+                except (NoDerivation, Malformed):
+                    continue
+                if count >= budget:
+                    if diagnostics is not None and "C-ADD-CHECK" in diagnostics:
+                        diagnostics["C-ADD-CHECK"]["truncated"] = True
+                    return
+                count += 1
+                yield {"op": "SYM-ADD-CHECK", "x": list(x), "z": list(z)}
+
+
 def _deletions(state, config, diagnostics, structural):
+    if _is_stabilizer_sort_state(state):
+        return _sym_delete_candidates(state, structural=structural,
+                                      diagnostics=diagnostics)
     return _planner()._deletion_candidates(state, structural=structural,
                                            diagnostics=diagnostics)
 
@@ -57,6 +150,8 @@ def _punctures(state, config, diagnostics, structural):
 
 
 def _add_checks(state, config, diagnostics, structural):
+    if _is_stabilizer_sort_state(state):
+        return _sym_add_candidates(state, diagnostics=diagnostics, **config)
     return _planner()._add_check_candidates(state, diagnostics=diagnostics,
                                             **config)
 
@@ -106,7 +201,17 @@ FAMILIES = (
     MoveFamily("E-DECOUPLE", 1, False, "decouple_moves", "plan"),
     MoveFamily("C-DIRECT-SUM", 2, False, "factor_pool", "plan"),
     MoveFamily("E-GLUE", 2, False, "factor_pool", "plan"),
+    # The cross-sort commands of line stdStab-1. They are
+    # proposed by `machine.stabilizer_source.StabilizerSource`, never by
+    # `plan`, which is CSS-only and refuses them. The halving family's
+    # ``budget`` bounds the halving-data finder (complete involutions
+    # examined); ``doubled_only`` restricts it to the doubled shape.
+    MoveFamily("X-SYMPLECTIC-DOUBLE", 1, False, None, "cross-sort"),
+    MoveFamily("X-SYMPLECTIC-HALVE", 1, False, None, "cross-sort",
+               config={"budget": 2048, "doubled_only": 0}),
 )
+
+CROSS_SORT_FAMILIES = frozenset(f.id for f in FAMILIES if f.stage == "cross-sort")
 
 # Size bounds; the other configuration keys are 0/1 switches.
 POSITIVE_BOUNDS = frozenset(("max_weight", "budget", "max_block", "max_candidates"))

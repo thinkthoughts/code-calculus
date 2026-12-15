@@ -359,7 +359,7 @@ theorem puncture_all_reach :
             List.filter_sublist
           have hev : Eval (.puncture q) ⟨q :: qs, [], u⟩
               ⟨(q :: qs).filter (fun qa => qa ≠ q), [], u⟩ :=
-            Eval.puncture (List.Mem.head _) rfl (wf_rowless _ u (hnd.sublist hsub))
+            Eval.puncture (List.Mem.head _) rfl
           have hlen' : ((q :: qs).filter (fun qa => qa ≠ q)).length ≤ n := by
             simp only [List.length_cons] at hlen
             simp only [List.filter_cons, ne_eq, not_true_eq_false, decide_false,
@@ -404,7 +404,7 @@ theorem extend_all_reach :
           extendState ⟨Q, [], u⟩ [q] [] := by
         simp [extendState, extendMintedRows, mintFresh]
       have hev : Eval (.extend [q] []) ⟨Q, [], u⟩ ⟨sortNat ((Q ++ [q]).eraseDups), [], u⟩ :=
-        Eval.extend hok hst (wf_rowless _ u hnd2) (fun _ h => by simp [mintFresh] at h)
+        Eval.extend hok hst (fun _ h => by simp [mintFresh] at h)
       have hL' : L.Nodup := (List.nodup_cons.mp hL).2
       have hqL : q ∉ L := (List.nodup_cons.mp hL).1
       obtain ⟨m, Q', hm, hev2, hQ', hmem'⟩ := ih _ u hnd2 hL' (by
@@ -598,20 +598,20 @@ theorem used_subset_of_eval {m : Command} {s t : CodeState} (h : Eval m s t) :
   | add _ _ _ _ _ heq _ => subst heq; intro x hx; exact List.mem_append_left _ hx
   | graft _ _ _ _ _ _ _ _ heq _ =>
       subst heq; intro x hx; exact List.mem_append_left _ hx
-  | rebase _ _ heq _ _ => subst heq; intro x hx; exact List.mem_append_left _ hx
-  | hadamard _ heq _ =>
+  | rebase _ _ heq _ => subst heq; intro x hx; exact List.mem_append_left _ hx
+  | hadamard _ heq =>
       subst heq
       intro x hx
       unfold hadamardState
       split
       · exact hx
       · exact hx
-  | hadamardSplit _ _ heq _ _ _ =>
+  | hadamardSplit _ _ heq _ =>
       subst heq; intro x hx; exact List.mem_append_left _ hx
-  | peel _ _ _ _ heq _ => subst heq; intro x hx; exact hx
-  | puncture _ heq _ => subst heq; intro x hx; exact hx
-  | extend _ heq _ _ => subst heq; intro x hx; exact List.mem_append_left _ hx
-  | cnotSwap _ heq _ => subst heq; intro x hx; exact hx
+  | peel _ _ _ _ heq => subst heq; intro x hx; exact hx
+  | puncture _ heq => subst heq; intro x hx; exact hx
+  | extend _ heq _ => subst heq; intro x hx; exact List.mem_append_left _ hx
+  | cnotSwap _ heq => subst heq; intro x hx; exact hx
   | relabel _ heq => subst heq; intro x hx; exact hx
 
 /-- A state reached by an evaluation can be `≡` to a target only if the
@@ -658,12 +658,12 @@ theorem generating_noSkip_grows {m : Command} {s t : CodeState} (h : Eval m s t)
       intro _ hwf
       subst heq
       exact ⟨wf_addState _ _ _ hwf hsub hnd hsort hcomm hspan, by simp [addState]⟩
-  | @extend delta adds s s' hok heq hwf' _ =>
+  | @extend delta adds s s' hok heq _ =>
       intro hm hwf
       obtain ⟨hd, ha⟩ := hm
       subst ha
       subst heq
-      refine ⟨hwf', ?_⟩
+      refine ⟨wf_extendState _ _ _ hwf hok, ?_⟩
       match delta, hd, hok with
       | [q], _, hok =>
           have hqQ : q ∉ s.Q := fun hin =>
@@ -680,12 +680,12 @@ theorem generating_noSkip_grows {m : Command} {s t : CodeState} (h : Eval m s t)
           omega
   | delete _ _ _ => intro hm; exact False.elim hm
   | graft _ _ _ _ _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | rebase _ _ _ _ _ => intro hm; exact False.elim hm
-  | hadamard _ _ _ => intro hm; exact False.elim hm
-  | hadamardSplit _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | peel _ _ _ _ _ _ => intro hm; exact False.elim hm
-  | puncture _ _ _ => intro hm; exact False.elim hm
-  | cnotSwap _ _ _ => intro hm; exact False.elim hm
+  | rebase _ _ _ _ => intro hm; exact False.elim hm
+  | hadamard _ _ => intro hm; exact False.elim hm
+  | hadamardSplit _ _ _ _ => intro hm; exact False.elim hm
+  | peel _ _ _ _ _ => intro hm; exact False.elim hm
+  | puncture _ _ => intro hm; exact False.elim hm
+  | cnotSwap _ _ => intro hm; exact False.elim hm
   | split _ _ _ _ _ _ => intro hm; exact False.elim hm
   | relabel _ _ => intro hm; exact False.elim hm
   | decouple _ _ _ _ _ _ => intro hm; exact False.elim hm

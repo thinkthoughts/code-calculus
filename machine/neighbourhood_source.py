@@ -61,19 +61,25 @@ support (the rule `W13` of `spec/CLAIMS.md`).
 
 import ast
 import itertools
+import json
+import hashlib
 import math
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
+import warnings
 
 from machine.board import board_items, entry_axes
 from machine.connectivity import board_connected
 from machine.constructors import two_block_code
-from machine.intervals import DistanceLedger
+from machine.intervals import DistanceLedger, validate_witness
+from machine.search_targets import note_off_target
+from machine.search_targets import reach_threshold  # noqa: F401  (re-exported)
 from machine.state import Malformed, NoDerivation, support_mask
-from machine.witness_search import information_set_witness
+from machine.witness_search import information_set_witness, witness_backend_name
 
 # -- groups -------------------------------------------------------------------
 
@@ -156,37 +162,227 @@ def dicyclic_table(N, layout="interleaved"):
 
 
 _GAP_CACHE = {}
+# ``(order, ident) -> (source, version)``: where each table in `_GAP_CACHE`
+# came from (``"cache"``, ``"gap"`` or ``"unavailable"``) and which GAP
+# version's cache directory or process produced it.
+_GAP_SOURCE = {}
+_GAP_VERSION = {}
+_SMALLGROUP = re.compile(r"SmallGroup\(\s*(\d+)\s*,\s*(\d+)\s*\)")
+_VERSION_DIR = re.compile(r"gap-(.+)$")
 
 
 def gap_available():
     return shutil.which("gap") is not None
 
 
+def gap_version():
+    """The installed GAP's version string (``gap --version``), or ``None``
+    when GAP is not installed or does not report one. Read once per
+    process."""
+    if "version" not in _GAP_VERSION:
+        version = None
+        if gap_available():
+            try:
+                out = subprocess.run(["gap", "--version"], stdin=subprocess.DEVNULL,
+                                     capture_output=True, text=True, timeout=30,
+                                     check=False).stdout
+                match = re.match(r"\s*GAP\s+(\S+)", out)
+                version = match.group(1) if match else None
+            except (OSError, subprocess.SubprocessError):
+                version = None
+        _GAP_VERSION["version"] = version
+    return _GAP_VERSION["version"]
+
+
+def gap_cache_dir():
+    """Where tables are kept between processes: ``$CODE_CALCULUS_GAP_CACHE``,
+    else ``code-calculus/gap-tables`` under the user's cache directory. Tables
+    sit in one subdirectory per GAP version (``gap-<version>``), because the
+    order of ``Elements(SmallGroup(o, i))`` is not promised across versions."""
+    path = os.environ.get("CODE_CALCULUS_GAP_CACHE")
+    if path:
+        return path
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "code-calculus", "gap-tables")
+
+
+def _version_key(version):
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in re.split(r"[.\-]", version))
+
+
+def _version_dir(version):
+    return os.path.join(gap_cache_dir(), "gap-" + re.sub(r"[^0-9A-Za-z._-]", "_", version))
+
+
+def _cache_file(order, ident, version):
+    return os.path.join(_version_dir(version), "%d-%d.json" % (order, ident))
+
+
+def _cached_versions():
+    """Version strings with a cache directory, newest first."""
+    try:
+        names = os.listdir(gap_cache_dir())
+    except OSError:
+        return []
+    versions = [m.group(1) for m in map(_VERSION_DIR.match, names) if m]
+    return sorted(versions, key=_version_key, reverse=True)
+
+
+def _plausible_table(table, order):
+    """Shape check: ``order`` permutation rows with identity 0. It does not
+    check associativity."""
+    full = set(range(order))
+    return (isinstance(table, list) and len(table) == order
+            and all(isinstance(row, list) and len(row) == order and set(row) == full
+                    for row in table)
+            and table[0] == list(range(order)))
+
+
+def _associative(table):
+    """``table[table[a][b]][c] == table[a][table[b][c]]`` for all ``a, b, c``:
+    ``O(order^3)``, run once per table, when it is written."""
+    for row_a in table:
+        for b, ab in enumerate(row_a):
+            if table[ab] != [row_a[x] for x in table[b]]:
+                return False
+    return True
+
+
+def _cached_table(order, ident):
+    """``(table, version)`` from the disk cache, or ``(None, None)``.
+
+    With GAP installed only the installed version's directory is read; a
+    table cached by another version is ignored. Without GAP the newest
+    version that holds the table is read, and the version is reported."""
+    if gap_available():
+        version = gap_version()
+        versions = [version] if version is not None else []
+    else:
+        versions = _cached_versions()
+    for version in versions:
+        try:
+            with open(_cache_file(order, ident, version)) as fh:
+                table = json.load(fh)
+        except (OSError, ValueError, TypeError):
+            continue
+        if _plausible_table(table, order):
+            return table, version
+    return None, None
+
+
+def _store_table(order, ident, table, version):
+    """Write atomically under ``version``'s directory. A table that is not a
+    group (associativity fails), an unknown version, or a cache that cannot
+    be written is skipped; the table itself is still used in this process."""
+    if version is None or not _associative(table):
+        return False
+    path = _cache_file(order, ident, version)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+        with os.fdopen(fd, "w") as fh:
+            json.dump(table, fh)
+        os.replace(tmp, path)
+    except OSError:
+        return False
+    return True
+
+
+def _run_gap(keys, timeout):
+    """``({key: table}, version)``: the tables one GAP process managed to
+    write, and the ``GAPInfo.Version`` it reported (``None`` if it did not)."""
+    tables, version = {}, None
+    with tempfile.TemporaryDirectory() as tmp:
+        version_path = os.path.join(tmp, "version.txt")
+        paths = {key: os.path.join(tmp, "%d-%d.txt" % key) for key in keys}
+        script = ('PrintTo("%s", GAPInfo.Version);;\n' % version_path
+                  + "".join('G:=SmallGroup(%d,%d);; els:=Elements(G);; '
+                            'PrintTo("%s", MultiplicationTable(els));;\n'
+                            % (key[0], key[1], paths[key]) for key in keys) + "QUIT;\n")
+        try:
+            subprocess.run(["gap", "-q", "-b"], input=script, text=True,
+                           capture_output=True, timeout=timeout, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass  # keep whatever was written before the failure
+        try:
+            with open(version_path) as fh:
+                version = fh.read().strip().strip('"') or None
+        except OSError:
+            version = None
+        for key, path in paths.items():
+            try:
+                with open(path) as fh:
+                    text = fh.read().replace("\\\n", "")
+                table = [[v - 1 for v in row] for row in ast.literal_eval(text)]
+            except (OSError, ValueError, SyntaxError, TypeError):
+                continue
+            if _plausible_table(table, key[0]):
+                tables[key] = table
+    return tables, version
+
+
+def _record(key, table, source, version):
+    _GAP_CACHE[key] = table
+    _GAP_SOURCE[key] = (source if table is not None else "unavailable", version)
+
+
+def prefetch_gap_tables(keys, *, timeout=120):
+    """Fill the caches for ``(order, ident)`` pairs with one GAP process.
+
+    GAP takes seconds to start, so one process per table dominates the cost
+    of loading parents. A pair the batch misses is left for
+    `gap_smallgroup_table` to try alone.
+    """
+    missing = []
+    for key in sorted(set(keys)):
+        if key in _GAP_CACHE:
+            continue
+        table, version = _cached_table(*key)
+        if table is None:
+            missing.append(key)
+        else:
+            _record(key, table, "cache", version)
+    if not missing or not gap_available():
+        return
+    tables, version = _run_gap(missing, timeout + 2 * len(missing))
+    version = version or gap_version()
+    for key, table in tables.items():
+        _record(key, table, "gap", version)
+        _store_table(key[0], key[1], table, version)
+
+
 def gap_smallgroup_table(order, ident, *, timeout=120):
     """The Cayley table of GAP's ``Elements(SmallGroup(order, ident))``
-    (0-based), or ``None`` when GAP is not installed or fails."""
+    (0-based), or ``None`` when it is not cached and GAP is not installed or
+    fails. Failures are not written to disk. `gap_table_provenance` says
+    where each table came from."""
     key = (order, ident)
     if key in _GAP_CACHE:
         return _GAP_CACHE[key]
-    table = None
-    if gap_available():
-        with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, "table.txt")
-            script = ('G:=SmallGroup(%d,%d);; els:=Elements(G);; '
-                      'PrintTo("%s", MultiplicationTable(els));; QUIT;\n'
-                      % (order, ident, out))
-            try:
-                subprocess.run(["gap", "-q", "-b"], input=script, text=True,
-                               capture_output=True, timeout=timeout, check=False)
-                with open(out) as fh:
-                    text = fh.read().replace("\\\n", "")
-                table = [[v - 1 for v in row] for row in ast.literal_eval(text)]
-                if table[0][0] != 0 or any(table[0][g] != g for g in range(len(table))):
-                    table = None
-            except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
-                table = None
-    _GAP_CACHE[key] = table
+    table, version = _cached_table(order, ident)
+    source = "cache"
+    if table is None and gap_available():
+        tables, version = _run_gap([key], timeout)
+        version = version or gap_version()
+        table, source = tables.get(key), "gap"
+        if table is not None:
+            _store_table(order, ident, table, version)
+    _record(key, table, source, version)
     return table
+
+
+def gap_table_provenance(keys):
+    """A report of where the tables for ``keys`` came from: counts by source
+    (``from_cache``, ``from_gap``, ``unavailable``), the cache directory and
+    installed GAP version in use, and per table ``"o-i": [source, version]``.
+    Two runs whose parent sets differ can be told apart by it."""
+    tables, counts = {}, {"from_cache": 0, "from_gap": 0, "unavailable": 0}
+    for key in sorted(set(keys)):
+        source, version = _GAP_SOURCE.get(key, ("unavailable", None))
+        counts["unavailable" if source == "unavailable" else "from_" + source] += 1
+        tables["%d-%d" % key] = [source, version]
+    return dict(counts, cache_dir=gap_cache_dir(), gap_available=gap_available(),
+                gap_version=gap_version(), tables=tables)
 
 
 # -- presentations -------------------------------------------------------------
@@ -422,7 +618,7 @@ def group_candidates(text, ell, *, use_gap=True):
                 out.append(("bivariate-bicycle", "Z_%d x Z_%d" % orders,
                             lambda o=orders: _abelian_info(o), "abelian", False))
     # GAP tables last: the slowest to build.
-    for match in re.finditer(r"SmallGroup\(\s*(\d+)\s*,\s*(\d+)\s*\)", text):
+    for match in _SMALLGROUP.finditer(text):
         order, ident = int(match.group(1)), int(match.group(2))
         if order == ell and use_gap:
             out.append(("smallgroup", "SmallGroup(%d,%d)" % (order, ident),
@@ -539,6 +735,137 @@ def detect_abelian_presentation(entry, *, max_factors=3):
                "orders": orders, "info": info, "a": tuple(a), "b": tuple(b)}
 
 
+def _primitive_root_mod(p):
+    for g in range(2, p):
+        seen = {1}
+        x = 1
+        for _ in range(p - 1):
+            x = x * g % p
+            seen.add(x)
+        if len(seen) == p:
+            return g
+    return None
+
+
+def _blind_group_infos(ell):
+    """Nonabelian candidate group infos of order ``ell`` (no text hints):
+    dihedral and dicyclic in both layouts, metacyclic actions (capped),
+    and affine AGL(1,q) for prime q with q(q-1) = ell."""
+    out = []
+    if ell % 2 == 0 and ell // 2 >= 2:
+        for layout in ("interleaved", "blocked"):
+            out.append(("dihedral", "D_%d (%s)" % (ell // 2, layout),
+                        _table_info(dihedral_table(ell // 2, layout))))
+    if ell % 4 == 0:
+        for layout in ("interleaved", "blocked"):
+            out.append(("dicyclic", "Dic_%d (%s)" % (ell // 4, layout),
+                        _table_info(dicyclic_table(ell // 4, layout))))
+    meta = []
+    for m in range(2, ell):
+        if ell % m:
+            continue
+        nn = ell // m
+        if nn < 2:
+            continue
+        for r in range(2, m):
+            if pow(r, nn, m) == 1 % m:
+                meta.append((m, nn, r))
+    for m, nn, r in meta[:24]:
+        try:
+            out.append(("metacyclic", "Z_%d x|_%d Z_%d" % (m, r, nn),
+                        _table_info(metacyclic_table(m, nn, r))))
+        except (Malformed, ValueError):
+            continue
+    for q in range(2, int(ell ** 0.5) + 2):
+        if q * (q - 1) == ell and all(q % d for d in range(2, int(q ** 0.5) + 1)):
+            g = _primitive_root_mod(q)
+            if g is not None:
+                try:
+                    out.append(("affine", "Aff(F_%d)" % q,
+                                _table_info(metacyclic_table(q, q - 1, g))))
+                except (Malformed, ValueError):
+                    pass
+            break
+    return out
+
+
+def detect_nonabelian_presentation(entry, *, use_gap=True):
+    """Presentations over nonabelian groups read from the entry's checks.
+
+    Candidates are the groups the construction text names
+    (`group_candidates`, GAP small groups included) followed by blind
+    dihedral/dicyclic/metacyclic/affine groups of order n/2. A candidate
+    passes a closure prefilter — left halves closed under right
+    translations, right halves under left translations (the two halves
+    of an X row are a^-1*h and h*b^-1) — and each X row is then tried
+    as the identity anchor, yielding supports in both involution
+    variants. The caller verifies by rebuilding and comparing row
+    spaces, so a yielded presentation is only ever accepted exactly.
+    """
+    n = entry.get("n")
+    checks = entry.get("checks") or {}
+    xs = checks.get("X") or []
+    if not isinstance(n, int) or n % 2 or not xs:
+        return
+    ell = n // 2
+    if len(xs) < ell:
+        return
+    low = (1 << ell) - 1
+    masks = [support_mask(s) for s in xs]
+    left_rows = {m & low for m in masks}
+    right_rows = {m >> ell for m in masks}
+    first = sorted(xs[0])
+    first_left = [q for q in first if q < ell]
+    first_right = [q - ell for q in first if q >= ell]
+    if not first_left or not first_right:
+        return
+    candidates = []
+    seen = set()
+    for family, label, factory, kind, _named in group_candidates(
+            _construction_text(entry), ell, use_gap=use_gap):
+        if label in seen:
+            continue
+        seen.add(label)
+        try:
+            made = factory()
+            info = made if kind == "abelian" else _table_info(made)
+        except (Malformed, ValueError):
+            continue
+        candidates.append((family, label, info))
+    for family, label, info in _blind_group_infos(ell):
+        if label not in seen:
+            seen.add(label)
+            candidates.append((family, label, info))
+    for family, label, info in candidates:
+        elements, mul, inv = info["elements"], info["mul"], info["inv"]
+        index = info["index"]
+        closed = True
+        for g in elements:
+            moved = 0
+            for q in first_left:
+                moved |= 1 << index[mul(elements[q], g)]
+            if moved not in left_rows:
+                closed = False
+                break
+            moved = 0
+            for q in first_right:
+                moved |= 1 << index[mul(g, elements[q])]
+            if moved not in right_rows:
+                closed = False
+                break
+        if not closed:
+            continue
+        for anchor in xs:
+            left = [elements[q] for q in sorted(anchor) if q < ell]
+            right = [elements[q - ell] for q in sorted(anchor) if q >= ell]
+            if not left or not right:
+                continue
+            for a, b in ((tuple(inv(x) for x in left), tuple(inv(x) for x in right)),
+                         (tuple(left), tuple(right))):
+                yield {"family": family, "group": label, "info": info,
+                       "a": a, "b": b}
+
+
 def rebuild_parent(entry, slug=None, *, use_gap=True, max_tries=96,
                    detect_from_checks=True):
     """``(parent, reason)``: the rebuilt parent dict, or ``None`` and why.
@@ -619,9 +946,31 @@ def rebuild_parent(entry, slug=None, *, use_gap=True, max_tries=96,
                 continue
             if (state.n(), state.k(), state.w()) == (n, k, w) and _same_rowspace(state, entry):
                 return _parent(slug, axes, pres, state, "check matrix", True), None
+        for pres in detect_nonabelian_presentation(entry, use_gap=use_gap):
+            try:
+                state = build_presentation(pres)
+            except (Malformed, NoDerivation):
+                continue
+            if (state.n(), state.k(), state.w()) == (n, k, w) and _same_rowspace(state, entry):
+                return _parent(slug, axes, pres, state, "check matrix", True), None
     if reason == "no supports in construction text" and detect_from_checks:
         reason = "no supports in construction text, checks not an abelian orbit"
     return None, reason or "no presentation rebuilt"
+
+
+def _parent_identity(parent):
+    """``[slug, digest]`` identifying a parent by slug *and* presentation.
+
+    The digest covers the point and the presentation's family/group/
+    supports, so an entry revised in place (same slug, different
+    checks) does not silently inherit the old entry's source position
+    on a rebind: it matches only when both parts agree.
+    """
+    pres = parent.get("presentation") or {}
+    info = pres.get("info") or {}
+    raw = repr((parent.get("point"), pres.get("family"), pres.get("group"),
+                info.get("kind"), info.get("orders"), pres.get("a"), pres.get("b")))
+    return [parent.get("slug"), hashlib.sha256(raw.encode()).hexdigest()[:16]]
 
 
 def _parent(slug, axes, presentation, state, rebuilt_from, checks_match):
@@ -640,18 +989,27 @@ def frontier_entries(items):
 
 
 def load_parents(board, *, families=TWO_BLOCK_FAMILIES, max_n=None, slugs=None,
-                 frontier_only=False, use_gap=True, limit=None):
+                 frontier_only=False, use_gap=True, limit=None,
+                 presentation_families=None):
     """Rebuild the two-block parents of a board snapshot.
 
     Returns ``(parents, report)``; ``report[family]`` counts the entries
     considered, rebuilt (and of those, how many reproduce the entry's rows
-    exactly), and the skipped ones by reason. ``families`` filters on the
+    exactly), and the skipped ones by reason. With ``use_gap``,
+    ``report["gap_tables"]`` records where the GAP small-group tables came
+    from (`gap_table_provenance`): the parent set depends on whether GAP is
+    installed and on what the disk cache holds. ``families`` filters on the
     entry's ``family`` field (``None``: every family).
+    ``presentation_families`` filters on the rebuilt presentation's family
+    (``parent["family"]``: ``cyclic``, ``bivariate-bicycle``, ``abelian``,
+    ``smallgroup``, ...; ``None``: every presentation). Filtered parents
+    still count as rebuilt in the report, with the skip reason
+    ``presentation family filtered``.
     """
     items = board_items(board)
     if frontier_only:
         items = frontier_entries(items)
-    parents, report = [], {}
+    selected = []
     for slug, entry in items:
         if not isinstance(entry, dict) or entry.get("code_type") == "stabilizer":
             continue
@@ -663,6 +1021,16 @@ def load_parents(board, *, families=TWO_BLOCK_FAMILIES, max_n=None, slugs=None,
         n = entry.get("n")
         if max_n is not None and isinstance(n, int) and n > max_n:
             continue
+        selected.append((slug, entry, family, n))
+    gap_keys = set()
+    if use_gap:
+        gap_keys = {(int(order), int(ident)) for _, entry, _, n in selected
+                    for order, ident in _SMALLGROUP.findall(_construction_text(entry))
+                    if isinstance(n, int) and int(order) * 2 == n}
+        prefetch_gap_tables(gap_keys)
+    seen_before = set(_GAP_SOURCE)
+    parents, report = [], {}
+    for slug, entry, family, n in selected:
         stats = report.setdefault(family, {"considered": 0, "rebuilt": 0, "exact": 0,
                                            "by_presentation": {}, "skipped": {}})
         stats["considered"] += 1
@@ -677,9 +1045,16 @@ def load_parents(board, *, families=TWO_BLOCK_FAMILIES, max_n=None, slugs=None,
         stats["exact"] += int(parent["checks_match"])
         fam = parent["family"]
         stats["by_presentation"][fam] = stats["by_presentation"].get(fam, 0) + 1
+        if presentation_families is not None and fam not in presentation_families:
+            reason = "presentation family filtered"
+            stats["skipped"][reason] = stats["skipped"].get(reason, 0) + 1
+            continue
         parents.append(parent)
         if limit is not None and len(parents) >= limit:
             break
+    if use_gap:
+        report["gap_tables"] = gap_table_provenance(
+            gap_keys | (set(_GAP_SOURCE) - seen_before))
     return parents, report
 
 
@@ -728,8 +1103,21 @@ def neighbours(presentation, *, moves=("replace",), two_term_samples=0, rng=None
         return child, move
 
     sides = {"a": a0, "b": b0}
+
+    def _interleave(side_gens):
+        # Alternate between the sides so a consumer that reads only the
+        # first chunk (see NeighbourhoodSource) sees moves on both
+        # supports, not only on "a" (whose replacements alone are
+        # |a| x (|G| - |a|) many). The emitted set is unchanged.
+        iters = [iter(gen) for gen in side_gens]
+        missing = object()
+        for pair in itertools.zip_longest(*iters, fillvalue=missing):
+            for out in pair:
+                if out is not missing:
+                    yield out
+
     if "replace" in moves:
-        for side in ("a", "b"):
+        def _replacements(side):
             support = sides[side]
             present = set(support)
             for pos, old in enumerate(support):
@@ -742,11 +1130,13 @@ def neighbours(presentation, *, moves=("replace",), two_term_samples=0, rng=None
                                       "removed": old, "added": new})
                     if out:
                         yield out
+
+        yield from _interleave([_replacements("a"), _replacements("b")])
     if "drop" in moves:
-        for side in ("a", "b"):
+        def _deletions(side):
             support = sides[side]
             if len(support) < 2:
-                continue
+                return
             for pos, old in enumerate(support):
                 changed = support[:pos] + support[pos + 1:]
                 a, b = (changed, b0) if side == "a" else (a0, changed)
@@ -754,6 +1144,8 @@ def neighbours(presentation, *, moves=("replace",), two_term_samples=0, rng=None
                                   "removed": old})
                 if out:
                     yield out
+
+        yield from _interleave([_deletions("a"), _deletions("b")])
     if two_term_samples and rng is not None:
         slots = [("a", i) for i in range(len(a0))] + [("b", i) for i in range(len(b0))]
         for _ in range(two_term_samples):
@@ -783,29 +1175,20 @@ def neighbours(presentation, *, moves=("replace",), two_term_samples=0, rng=None
 # -- reachability prune --------------------------------------------------------
 
 
-def reach_threshold(n, k, w, board):
-    """The smallest ``d*`` at which ``(n, k, d*, w)`` would strictly improve
-    the board: one more than the largest ``d`` among the entries with at
-    most ``n`` qubits, at least ``k`` logicals and check weight at most
-    ``w`` (1 when there is none). Below ``d*`` some entry is at least as
-    good on every axis (`v033_campaign_pilot.board_strict_improvement`).
-    """
-    best = 0
-    for bn, bk, bd, bw in board:
-        if bn <= n and bk >= k and bw <= w and bd > best:
-            best = bd
-    return best + 1
-
-
-def screening_trials(n, d_star, *, base=100, reference_n=100, exponent=1.5,
-                     reference_d=10, cap=20000):
+def screening_trials(n, d_star, *, base=200, reference_n=100, exponent=2.0,
+                     reference_d=10, cap=60000):
     """The total information-set trials per sector for a candidate.
 
     ``base`` trials at ``n <= reference_n`` and ``d* <= reference_d``,
     growing as ``(n / reference_n) ** exponent`` and linearly in
-    ``d* / reference_d``, at most ``cap``. A 300-trial screen was sound up to
-    about ``n = 100`` and badly optimistic above ``n = 300``;
-    this is a search-control schedule, not a guarantee of any kind.
+    ``d* / reference_d``, at most ``cap``.
+
+    Calibrated 2026-12-14 (`machine/experiments/screening_calibration.py`):
+    against a 100,000-trial accelerated reference, the previous schedule
+    (base 100, exponent 1.5, cap 20,000) overstated the lightest witness
+    on 12% of sectors at n=100-199, 31% at 200-299 and 67% at 300-449
+    (mean gap 4.6 weights in the top band). The constants here are that
+    recalibration; this is a search-control schedule, not a guarantee.
     """
     scale = max(1.0, n / reference_n) ** exponent * max(1.0, d_star / reference_d)
     return int(min(cap, math.ceil(base * scale)))
@@ -825,8 +1208,19 @@ def depth_schedule(n, d_star, *, probe=12, growth=4, **kwargs):
     return stages
 
 
+PRUNE_BACKEND_TRIAL_FRACTION = 0.5
+"""Fraction of the pure schedule's total trials an injected both-sectors
+prune backend runs. Measured 2026-12-14 on 72 sampled neighbours
+against a 100,000-trial both-sectors reference (68 reference drops):
+detection 92.6% at fraction 1.0, 88.2% at 0.5, 85.3% at 0.25, 76.5%
+at 0.1, with zero false drops at every fraction (drops require a
+validated witness). 0.5 halves kernel time for ~4 points of
+detection; false keeps cost downstream stages, false drops are
+impossible by validation."""
+
+
 def reach_prune(state, d_star, *, sectors=("X", "Z"), seed=0, schedule=None,
-                **schedule_kwargs):
+                backend=None, **schedule_kwargs):
     """Probe, then deepen; drop as soon as a witness is lighter than ``d*``.
 
     Returns a dict: ``drop`` (a validated witness of weight below ``d*``
@@ -839,16 +1233,65 @@ def reach_prune(state, d_star, *, sectors=("X", "Z"), seed=0, schedule=None,
     is at most that witness's weight, so no candidate whose distance is at
     least ``d*`` is ever dropped. A kept candidate has only an upper bound
     ``d_upper >= d*``; it is a prediction, never a lower bound.
+
+    ``backend`` injects a witness-search backend (see
+    `information_set_witness`); the drop rule is unchanged because every
+    returned witness is still validated before it can drop anything.
+    A backend with ``prune_both`` takes the both-sectors shortcut only
+    when ``sectors`` is both X and Z; a single-sector call uses the
+    per-sector path above.
     """
     if schedule is None:
         schedule = depth_schedule(state.n(), d_star, **schedule_kwargs)
+    if backend is not None and hasattr(backend, "prune_both") \
+            and set(sectors) == {"X", "Z"}:
+        # One both-sectors call at the schedule's total depth (with a
+        # backend trial fraction, measured on the DEM kernel: drop
+        # detection at a fraction of the pure schedule matches the
+        # full schedule's). Drop semantics are unchanged: only a
+        # validated witness below d* drops.
+        total = max(1, int(sum(schedule) * PRUNE_BACKEND_TRIAL_FRACTION))
+        raw, _run = backend.prune_both(state, d_star, trials=total, seed=seed)
+        best = {}
+        for side, support in (raw or {}).items():
+            try:
+                labels = tuple(sorted(int(q) for q in support))
+                validate_witness(state, side, labels, len(labels))
+            except (Malformed, NoDerivation, TypeError, ValueError):
+                continue
+            if labels:
+                best[side] = labels
+        d_upper = min((len(s) for s in best.values()), default=None)
+        return {"drop": d_upper is not None and d_upper < d_star,
+                "d_upper": d_upper, "witnesses": best,
+                "trials": total, "stages": 1}
+    if backend is not None:
+        # One call per sector at the schedule's total depth: the staged
+        # deepening exists to stop pure trials early, while an injected
+        # backend has no per-stage early stop to exploit, and each call
+        # re-derives its kernel basis. Drop semantics are unchanged (a
+        # validated witness below d*), and the kept witnesses are the
+        # lightest found at the total depth.
+        total = sum(schedule)
+        best = {}
+        for side in sectors:
+            support, _ = information_set_witness(
+                state, side, trials=total, seed=seed, stop_at=d_star - 1,
+                backend=backend)
+            if support is not None and (
+                    side not in best or len(support) < len(best[side])):
+                best[side] = support
+        d_upper = min((len(s) for s in best.values()), default=None)
+        return {"drop": d_upper is not None and d_upper < d_star,
+                "d_upper": d_upper, "witnesses": best,
+                "trials": total, "stages": 1}
     best = {}
     trials = 0
     for stage, count in enumerate(schedule):
         for side in sectors:
-            support, _ = information_set_witness(state, side, trials=count,
-                                                 seed=seed + 7919 * stage,
-                                                 stop_at=d_star - 1)
+            support, _ = information_set_witness(
+                state, side, trials=count, seed=seed + 7919 * stage,
+                stop_at=d_star - 1, backend=backend)
             if support is not None and (side not in best or len(support) < len(best[side])):
                 best[side] = support
         trials += count
@@ -877,26 +1320,121 @@ def ledger_with_witnesses(state, witnesses):
 MODES = ("frontier", "same-d")
 
 
+DEFAULT_CHUNK = 32
+"""Neighbours of one parent built per visit. Each kept neighbour costs one
+`reach_prune`, and the round robin moves to the next parent only once a
+chunk is used up, so the chunk bounds how long one parent holds a round. On
+the qldpc-challenge board at ``n = 252`` with thresholds ``d* = 26`` to
+``31``, a prune took about 5 to 8 s; with a chunk of 256 the first candidate
+was handed out after 23 minutes, while a chunk of 32 (the v0.3.3
+neighbourhood campaign's setting) handed out candidates continuously.
+Raise it for small codes, where a prune costs milliseconds."""
+
+
+# Presentation-family priority for parent_order="yield" (lower visits
+# earlier): measured one-term yield concentrates in bivariate-bicycle and
+# smallgroup presentations and is ~zero for cyclic ones.
+_PRESENTATION_YIELD_PRIORITY = {
+    "bivariate-bicycle": 0,
+    "smallgroup": 1,
+    "abelian": 2,
+    "dicyclic": 3,
+    "dihedral": 3,
+    "metacyclic": 3,
+    "affine": 3,
+    "cyclic": 4,
+}
+
+
+def _yield_order_key(parent):
+    point = parent.get("point") or ()
+    n = point[0] if len(point) > 0 else 0
+    k = point[1] if len(point) > 1 else 0
+    return (_PRESENTATION_YIELD_PRIORITY.get(parent.get("family"), 3), -k, n)
+
+
 class NeighbourhoodSource:
     """One-move neighbours of rebuilt board parents (`load_parents`).
 
     Parents are visited round robin; each visit builds the next ``chunk``
-    neighbours of one parent (``moves``, ``two_term_samples``), drops those
-    with ``k = 0`` or a disconnected Tanner graph (the board refuses them),
-    ranks the rest (``mode``), and, with ``prune``, runs `reach_prune` on
-    each before handing it out. ``stats`` counts enumerated, ``k = 0``,
-    disconnected, off-target, screened, pruned and kept neighbours, per
-    parent family. The beam is not read: the parents are the board's.
+    (`DEFAULT_CHUNK`) neighbours of one parent (``moves``,
+    ``two_term_samples``), drops those with ``k = 0`` or a disconnected
+    Tanner graph (the board refuses them), ranks the rest (``mode``), and,
+    with ``prune``, runs `reach_prune` on each before handing it out.
+    ``stats`` counts enumerated, ``k = 0``, disconnected, off-target,
+    screened, pruned and kept neighbours, per parent family, and samples
+    where the off-target ones landed (``off_target_points``,
+    `search_targets.note_off_target`). The beam is not read: the parents
+    are the board's.
+
+    **Time cap.** `propose` takes a ``deadline`` (a `time.monotonic` value,
+    from `FrontierSearch.step`): past it, it returns what it has, sets
+    ``timed_out``, and carries on from the same place on the next call. The
+    deadline is read between neighbours, so one call overruns by at most one
+    `reach_prune`.
+
+    **Checkpoint.** `checkpoint_state` records how many neighbours of each
+    parent were enumerated and the ranked neighbours not yet handed out (as
+    supports, rebuilt on `restore_state`). Enumeration order is fixed, so a
+    restored source continues where it stopped. With
+    ``parent_order="yield"`` the base-parent order is recorded too, and
+    `restore_state` refuses a differently ordered source (positions are
+    per-parent indices); the witness backend name is recorded and
+    likewise guarded, since a different backend is a different stream. With ``two_term_samples``
+    the sampled neighbours are drawn again on a resume and may differ from
+    those of an uninterrupted run; the search then counts any repeat as a
+    duplicate.
+
+    **Adopting finds.** With ``adopt_finds`` a neighbour this source handed
+    out that the search keeps as promising (a beam entry with its label)
+    becomes a parent too, so its own neighbours, two moves from the board
+    entry, are enumerated next; ``max_adopted`` caps how many. An adopted
+    parent's ``point`` is the find's, whose ``d`` is an upper bound, and its
+    neighbours name the find's beam label as their ``parent``.
+
+    In ``same-d`` mode a neighbour is compared with its parent's ``d``; for
+    an adopted parent that is the find's witness upper bound, which can sit
+    above the true distance. "Same ``d``" can then mean better than the
+    true parent's, and the gap compounds with each adopted generation.
+
+    The source remembers each neighbour it handed out (``_made``, also in
+    the checkpoint) only while adoption could still read it: an entry whose
+    label is not in the beam the source is fed (it never entered, or it
+    has left) is dropped at the next call, as is everything once
+    ``max_adopted`` is reached. ``_made`` therefore holds at most the fed
+    beam plus one call's neighbours. A find the allocation leaves out of
+    the beam it feeds this source counts as having left.
     """
 
     name = "neighbourhood"
+    takes_deadline = True
 
     def __init__(self, parents, board_entries, *, mode="frontier", moves=None,
-                 two_term_samples=0, prune=True, chunk=256, prune_kwargs=None,
-                 name=None):
+                 two_term_samples=0, prune=True, chunk=DEFAULT_CHUNK, prune_kwargs=None,
+                 name=None, adopt_finds=False, max_adopted=None, parent_order=None,
+                 witness_backend=None, skip_pairs=None):
         if mode not in MODES:
             raise Malformed("neighbourhood mode must be one of %s" % (MODES,))
+        if parent_order not in (None, "yield"):
+            raise Malformed("neighbourhood parent_order must be None or 'yield', got %r"
+                            % (parent_order,))
+        self.parent_order = parent_order
         self.parents = list(parents)
+        if parent_order == "yield":
+            # Expected-yield visit order (search control only): measured
+            # campaigns find neighbours overwhelmingly from
+            # bivariate-bicycle/smallgroup presentations with high parent
+            # k, and ~nothing from cyclic ones, so round-robin in load
+            # order reaches the productive parents late. Sort by
+            # presentation family priority, then descending parent k,
+            # then ascending n. Checkpoint restore guards the order.
+            self.parents.sort(key=_yield_order_key)
+        self.base_parents = len(self.parents)
+        self.adopt_finds = adopt_finds
+        self.max_adopted = max_adopted
+        self._made = {}       # beam label of a kept neighbour -> (parent index, a, b)
+        self._adopted = []    # (label, parent index, a, b, point) in adoption order
+        self._adopted_last = 0
         self.board = list(board_entries)
         self.mode = mode
         self.moves = tuple(moves or (("replace", "drop") if mode == "same-d"
@@ -905,25 +1443,100 @@ class NeighbourhoodSource:
         self.prune = prune
         self.chunk = chunk
         self.prune_kwargs = dict(prune_kwargs or {})
+        # Injected witness backend for the prune (see `reach_prune`); a
+        # ``backend`` already in prune_kwargs wins.
+        self.witness_backend = witness_backend
+        # (parent_ref, move_json) pairs a previous segment already
+        # evaluated: skipped in `_fill` before any build or prune, so a
+        # rerun does not repay their screening cost (counted as
+        # ``skipped_known`` per family). Matching is by the move's JSON
+        # form, so pairs recorded under a different move representation
+        # (e.g. before the support interleaving) may miss and
+        # simply be screened again — harmless. Adopted parents have no
+        # slug and are never skipped.
+        self.skip_pairs = set(skip_pairs or ())
         if name:
             self.name = name
         self._iters = {}
+        self._consumed = {}     # parent index -> neighbours enumerated so far
         self._done = set()
         self._pending = []
         self._turn = 0
+        self.timed_out = False
         self.stats = {}
+        self.targets = None
+
+    def set_targets(self, targets):
+        """Aim at ``targets`` (`machine.search_targets.TargetSet`). The moves
+        keep ``n``, so a parent whose ``n`` no target admits is skipped; a
+        neighbour whose ``(n, k, w)`` is in no target is off target; and the
+        prune's threshold is the target's (the board's, or the target's own
+        ``d`` floor when that is higher).
+
+        A target box that no parent's own ``(n, k, w)`` satisfies warns
+        loudly: a box whose weight cap sits below the parents' check weight
+        makes every non-``k = 0`` neighbour off target by construction, and
+        the run then reads as a clean negative that was a misaimed box (the
+        calculus-smellcheck-2026-12-09 lane B probe spent its budget this
+        way). The warning is search control only: the search still runs, and
+        a box aimed at an ``n`` band away from the parents' own is legitimate.
+        """
+        self.targets = targets
+        for index, parent in enumerate(self.parents):
+            if not targets.holds_n(parent["point"][0]):
+                self._done.add(index)
+                stats = self._family_stats(parent["family"])
+                stats["parent_off_target"] = stats.get("parent_off_target", 0) + 1
+        self._warn_unsatisfiable_boxes(targets)
+
+    def _warn_unsatisfiable_boxes(self, targets):
+        """Warn when a target's weight cap excludes every parent's weight.
+
+        Only boxes whose ``n`` band admits at least one parent are checked:
+        a box aimed at an ``n`` band away from the parents' own is a
+        legitimate aim (the search reaches it by adoption or other
+        sources), but a box the parents' ``n`` band admits while their
+        check weight sits above its cap is a misaim that reads as a clean
+        negative.
+        """
+        for target in targets:
+            lo, hi = target.n
+            in_band = [parent for parent in self.parents
+                       if lo <= parent["point"][0]
+                       and (hi is None or parent["point"][0] <= hi)]
+            if not in_band:
+                continue
+            satisfiable = any(
+                target.contains(parent["point"][0], parent["point"][1],
+                                parent["point"][3])
+                for parent in in_band)
+            if satisfiable:
+                continue
+            weights = sorted({parent["point"][3] for parent in in_band})
+            warnings.warn(
+                "target %r is satisfied by no parent's own (n, k, w): the "
+                "parents in its n band carry check weights %s, above the "
+                "box's weight cap, so every non-k=0 neighbour is off "
+                "target by construction. Match the box to the parents' "
+                "weight class, or aim it from other parents." % (target.name, weights),
+                stacklevel=3,
+            )
 
     def _family_stats(self, family):
         return self.stats.setdefault(family, {
             "enumerated": 0, "k_zero": 0, "disconnected": 0, "off_target": 0, "screened": 0,
-            "pruned": 0, "kept": 0, "refused": 0})
+            "pruned": 0, "kept": 0, "refused": 0, "skipped_known": 0, "timings": {}})
 
     def _iterator(self, index, rng):
         if index not in self._iters:
             parent = self.parents[index]
-            self._iters[index] = neighbours(parent["presentation"], moves=self.moves,
-                                            two_term_samples=self.two_term_samples,
-                                            rng=rng)
+            it = neighbours(parent["presentation"], moves=self.moves,
+                            two_term_samples=self.two_term_samples, rng=rng)
+            # After `restore_state`: skip what was enumerated before.
+            skip = self._consumed.get(index, 0)
+            if skip:
+                next(itertools.islice(it, skip - 1, skip), None)
+            self._iters[index] = it
         return self._iters[index]
 
     def _target(self, parent, n, k, w, d_star):
@@ -939,8 +1552,9 @@ class NeighbourhoodSource:
             return None
         return (max(0, d_star - pd), -k, w)
 
-    def _fill(self, rng):
-        """Build the next chunk of one parent's neighbours."""
+    def _fill(self, rng, deadline=None):
+        """Build the next chunk of one parent's neighbours (less than a
+        chunk when ``deadline`` passes first)."""
         live = [i for i in range(len(self.parents)) if i not in self._done]
         if not live:
             return False
@@ -950,41 +1564,122 @@ class NeighbourhoodSource:
         stats = self._family_stats(parent["family"])
         it = self._iterator(index, rng)
         batch = []
-        pulled = 0
-        for pres, move in itertools.islice(it, self.chunk):
-            pulled += 1
+        for _ in range(self.chunk):
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            item = next(it, None)
+            if item is None:
+                self._done.add(index)
+                break
+            pres, move = item
+            self._consumed[index] = self._consumed.get(index, 0) + 1
             stats["enumerated"] += 1
+            if self.skip_pairs and parent.get("slug") is not None and (
+                    ("codes/%s.json" % parent["slug"],
+                     json.dumps(move, default=str)) in self.skip_pairs):
+                stats["skipped_known"] = stats.get("skipped_known", 0) + 1
+                continue
+            if self.mode == "same-d" and len(parent["point"]) > 3:
+                # Exact pre-build weight: every row of the two-block checks
+                # has |a| + |b| ones, and both same-d classes in `_target`
+                # require w <= the parent's w, so a heavier presentation
+                # cannot rank. Skipping the build keeps the off-target
+                # count (without the off-target point sample, which needs
+                # the built state's k).
+                if len(pres["a"]) + len(pres["b"]) > parent["point"][3]:
+                    stats["off_target"] += 1
+                    continue
+            _t0 = time.monotonic()
             try:
                 state = build_presentation(pres)
             except (Malformed, NoDerivation):
                 stats["refused"] += 1
                 continue
+            finally:
+                _timings = stats.setdefault("timings", {})
+                _timings["build_seconds"] = _timings.get("build_seconds", 0.0) + (
+                    time.monotonic() - _t0)
+            _t0 = time.monotonic()
             k = state.k()
+            _timings = stats.setdefault("timings", {})
+            _timings["k_seconds"] = _timings.get("k_seconds", 0.0) + (
+                time.monotonic() - _t0)
             if k < 1:
                 stats["k_zero"] += 1
                 continue
-            if not board_connected(state):
+            _t0 = time.monotonic()
+            connected = board_connected(state)
+            _timings = stats.setdefault("timings", {})
+            _timings["connected_seconds"] = _timings.get("connected_seconds", 0.0) + (
+                time.monotonic() - _t0)
+            if not connected:
                 stats["disconnected"] += 1
                 continue
             n, w = state.n(), state.w()
-            d_star = reach_threshold(n, k, w, self.board)
+            if self.targets is not None:
+                d_star = self.targets.threshold(n, k, w, self.board)
+                if d_star is None:
+                    stats["off_target"] += 1
+                    note_off_target(stats.setdefault("off_target_points", {}), n, k, w)
+                    continue
+            else:
+                d_star = reach_threshold(n, k, w, self.board)
             rank = self._target(parent, n, k, w, d_star)
             if rank is None:
                 stats["off_target"] += 1
+                note_off_target(stats.setdefault("off_target_points", {}), n, k, w)
                 continue
             batch.append((rank, rng.random(), index, pres, move, state, d_star))
-        # A chunk shorter than asked means the iterator is exhausted.
-        if pulled < self.chunk:
-            self._done.add(index)
         batch.sort(key=lambda item: (item[0], item[1]))
         self._pending.extend(batch)
         self._pending.sort(key=lambda item: (item[0], item[1]))
         return True
 
-    def propose(self, budget, *, beam=None, rng):
+    def _adopted_parent(self, label, base, a, b, point):
+        parent = self.parents[base]
+        pres = dict(parent["presentation"], a=tuple(a), b=tuple(b))
+        return dict(parent, slug=None, label=label, point=tuple(point), presentation=pres,
+                    state=build_presentation(pres), rebuilt_from="search find",
+                    checks_match=True,
+                    adopted_from=parent.get("label") or parent.get("slug"))
+
+    def _adopt(self, beam):
+        """Make the beam's promising finds from this source parents."""
+        self._adopted_last = 0
+        if beam is None:
+            return
+        in_beam = {entry.get("label") for entry in beam}
+        self._made = {label: made for label, made in self._made.items()
+                      if label in in_beam}
+        for entry in beam:
+            label = entry.get("label")
+            if not entry.get("promising") or label not in self._made:
+                continue
+            if self._adoption_full():
+                break
+            base, a, b = self._made.pop(label)
+            point = tuple(entry["point"])
+            self.parents.append(self._adopted_parent(label, base, a, b, point))
+            self._adopted.append((label, base, a, b, point))
+            self._adopted_last += 1
+            stats = self._family_stats(self.parents[base]["family"])
+            stats["adopted"] = stats.get("adopted", 0) + 1
+        if self._adoption_full():
+            self._made = {}
+
+    def _adoption_full(self):
+        return self.max_adopted is not None and len(self._adopted) >= self.max_adopted
+
+    def propose(self, budget, *, beam=None, rng, deadline=None):
         out = []
+        self.timed_out = False
+        if self.adopt_finds:
+            self._adopt(beam)
         while len(out) < budget:
-            if not self._pending and not self._fill(rng):
+            if deadline is not None and time.monotonic() >= deadline:
+                self.timed_out = True
+                break
+            if not self._pending and not self._fill(rng, deadline):
                 break
             if not self._pending:
                 continue
@@ -995,8 +1690,15 @@ class NeighbourhoodSource:
             witnesses = {}
             if self.prune:
                 stats["screened"] += 1
+                prune_kwargs = dict(self.prune_kwargs)
+                if self.witness_backend is not None:
+                    prune_kwargs.setdefault("backend", self.witness_backend)
+                _t0 = time.monotonic()
                 reach = reach_prune(state, d_star, seed=rng.randrange(1 << 30),
-                                    **self.prune_kwargs)
+                                    **prune_kwargs)
+                _timings = stats.setdefault("timings", {})
+                _timings["prune_seconds"] = _timings.get("prune_seconds", 0.0) + (
+                    time.monotonic() - _t0)
                 if reach["drop"]:
                     stats["pruned"] += 1
                     continue
@@ -1006,6 +1708,10 @@ class NeighbourhoodSource:
                 ledger = ledger_with_witnesses(state, witnesses)
             except (Malformed, NoDerivation):
                 ledger = DistanceLedger.for_constructed(state)
+            if self.adopt_finds and not self._adoption_full():
+                from machine.frontier_search import state_fingerprint
+                self._made[state_fingerprint(state)[:12]] = (index, tuple(pres["a"]),
+                                                             tuple(pres["b"]))
             slug = parent.get("slug")
             out.append({
                 "source": self.name, "state": state, "ledger": ledger,
@@ -1013,7 +1719,7 @@ class NeighbourhoodSource:
                 "provenance": {
                     "operation": "L-GROUP-ALGEBRA",
                     "move": move,
-                    "parent": "codes/%s.json" % slug if slug else None,
+                    "parent": "codes/%s.json" % slug if slug else parent.get("label"),
                     "parent_point": list(parent["point"]),
                     "parent_family": parent["family"],
                     "parent_rebuilt_from": parent["rebuilt_from"],
@@ -1031,23 +1737,178 @@ class NeighbourhoodSource:
         return out
 
     def exhausted(self):
-        return not self._pending and len(self._done) == len(self.parents)
+        # With adoption, a call that adopted a find has new parents to visit.
+        return (not self._pending and len(self._done) == len(self.parents)
+                and not self._adopted_last)
+
+    def checkpoint_state(self):
+        """The source's position, for `machine.search_checkpoint`."""
+        return {
+            "parents": self.base_parents,
+            "parent_slugs": [p.get("slug") for p in self.parents[:self.base_parents]],
+            "parent_identities": [_parent_identity(p)
+                                  for p in self.parents[:self.base_parents]],
+            "witness_backend": (witness_backend_name(self.witness_backend)
+                                if self.witness_backend is not None else None),
+            "adopted": list(self._adopted),
+            "made": dict(self._made),
+            "consumed": dict(self._consumed),
+            "done": set(self._done),
+            "turn": self._turn,
+            "stats": {family: dict(stats) for family, stats in self.stats.items()},
+            "pending": [(rank, tie, index, tuple(pres["a"]), tuple(pres["b"]), move, d_star)
+                        for rank, tie, index, pres, move, _, d_star in self._pending],
+        }
+
+    def _guard_backend(self, state):
+        saved_backend = state.get("witness_backend")
+        current_backend = (witness_backend_name(self.witness_backend)
+                           if self.witness_backend is not None else None)
+        if saved_backend != current_backend:
+            raise Malformed(
+                "the checkpoint was written with witness backend %r, this source has %r; "
+                "rebuild the source with the same witness_backend"
+                % (saved_backend, current_backend))
+
+    def rebind_state(self, state):
+        """Restore under a moved board: map positions by parent identity.
+
+        Base parents are matched by ``[slug, digest]`` identity (the
+        checkpoint's recorded ``parent_identities`` against this
+        source's parents, in whatever order they were built): an entry
+        revised in place — same slug, different presentation — does
+        not inherit the old position, it starts fresh. Positions for
+        absent parents are dropped. Adopted parents follow their base
+        parent. A checkpoint written before identities were recorded
+        rebinds by slug alone, and before slugs by index only when the
+        parent count is unchanged. The witness backend guard is the
+        same as `restore_state`'s.
+        """
+        self._guard_backend(state)
+        old_count = state["parents"]
+        old_ids = state.get("parent_identities")
+        old_slugs = state.get("parent_slugs")
+        new_base = list(self.parents[:self.base_parents])
+        id_to_new = {}
+        for i, parent in enumerate(new_base):
+            if old_ids is not None:
+                key = tuple(_parent_identity(parent))
+            elif parent.get("slug") is not None:
+                key = parent["slug"]
+            else:
+                continue
+            id_to_new.setdefault(key, i)
+
+        def map_index(index, adopted_map):
+            if index < old_count:
+                if old_ids is not None:
+                    if index >= len(old_ids):
+                        return None
+                    return id_to_new.get(tuple(old_ids[index]))
+                if old_slugs is None:
+                    return index if index < self.base_parents else None
+                slug = old_slugs[index] if index < len(old_slugs) else None
+                return id_to_new.get(slug)
+            return adopted_map.get(index - old_count)
+
+        adopted_map = {}
+        kept_adopted = []
+        self.parents = list(new_base)
+        for ordinal, (label, base, a, b, point) in enumerate(state.get("adopted", ())):
+            new_base_index = map_index(base, adopted_map)
+            if new_base_index is None:
+                continue
+            adopted_map[ordinal] = len(self.parents)
+            kept_adopted.append((label, new_base_index, a, b, point))
+            self.parents.append(self._adopted_parent(label, new_base_index, a, b, point))
+        self._adopted = kept_adopted
+        self._made = {}
+        for label, (index, a, b) in state.get("made", {}).items():
+            mapped = map_index(index, adopted_map)
+            if mapped is not None:
+                self._made[label] = (mapped, a, b)
+        self._iters = {}
+        self._consumed = {}
+        for index, count in state["consumed"].items():
+            mapped = map_index(index, adopted_map)
+            if mapped is not None:
+                self._consumed[mapped] = count
+        self._done = {mapped for mapped in
+                      (map_index(i, adopted_map) for i in state["done"])
+                      if mapped is not None}
+        self._turn = state["turn"]
+        self.stats = {family: dict(stats) for family, stats in state["stats"].items()}
+        self._pending = []
+        for rank, tie, index, a, b, move, d_star in state["pending"]:
+            mapped = map_index(index, adopted_map)
+            if mapped is None:
+                continue
+            pres = dict(self.parents[mapped]["presentation"], a=a, b=b)
+            try:
+                built = build_presentation(pres)
+            except (Malformed, NoDerivation):
+                continue
+            self._pending.append((rank, tie, mapped, pres, move, built, d_star))
+
+    def restore_state(self, state):
+        if state["parents"] != self.base_parents:
+            raise Malformed("the checkpoint was written for %d parents, this source has %d"
+                            % (state["parents"], self.base_parents))
+        saved_ids = state.get("parent_identities")
+        if saved_ids is not None:
+            current_ids = [_parent_identity(p) for p in self.parents[:self.base_parents]]
+            if [list(x) for x in saved_ids] != current_ids:
+                raise Malformed(
+                    "the checkpoint was written for a different parent set or order; "
+                    "rebuild the source with the same parents (slug and presentation)")
+        else:
+            saved_order = state.get("parent_slugs")
+            if saved_order is not None:
+                current = [p.get("slug") for p in self.parents[:self.base_parents]]
+                if list(saved_order) != current:
+                    raise Malformed(
+                        "the checkpoint was written for a different parent order; "
+                        "rebuild the source with the same parent_order")
+        self._guard_backend(state)
+        del self.parents[self.base_parents:]
+        self._adopted = list(state.get("adopted", ()))
+        for label, base, a, b, point in self._adopted:
+            self.parents.append(self._adopted_parent(label, base, a, b, point))
+        self._made = dict(state.get("made", {}))
+        self._iters = {}
+        self._consumed = dict(state["consumed"])
+        self._done = set(state["done"])
+        self._turn = state["turn"]
+        self.stats = {family: dict(stats) for family, stats in state["stats"].items()}
+        self._pending = []
+        for rank, tie, index, a, b, move, d_star in state["pending"]:
+            pres = dict(self.parents[index]["presentation"], a=a, b=b)
+            self._pending.append((rank, tie, index, pres, move,
+                                  build_presentation(pres), d_star))
 
     def report(self):
-        return {"mode": self.mode, "moves": list(self.moves), "parents": len(self.parents),
-                "per_family": self.stats}
+        out = {"mode": self.mode, "moves": list(self.moves), "parents": len(self.parents),
+               "parent_order": self.parent_order,
+               "adopted": len(self._adopted), "per_family": self.stats}
+        if self.witness_backend is not None:
+            out["witness_backend"] = witness_backend_name(self.witness_backend)
+        return out
 
 
 NEIGHBOURHOOD = ("neighbourhood", "neighbourhood-same-d")
 """Source names `machine/experiments/frontier_search_run.py` accepts."""
 
 
-def neighbourhood_source(name, board, board_entries, *, frontier_only=True, **kwargs):
+def neighbourhood_source(name, board, board_entries, *, frontier_only=True,
+                         presentation_families=None, **kwargs):
     """The source ``name`` (one of `NEIGHBOURHOOD`) on the board's frontier
-    two-block parents; ``kwargs`` go to `NeighbourhoodSource`."""
+    two-block parents; ``kwargs`` go to `NeighbourhoodSource`.
+    ``presentation_families`` filters the rebuilt parents by presentation
+    family (see `load_parents`)."""
     if name not in NEIGHBOURHOOD:
         raise Malformed("unknown neighbourhood source %r" % (name,))
-    parents, report = load_parents(board, frontier_only=frontier_only)
+    parents, report = load_parents(board, frontier_only=frontier_only,
+                                   presentation_families=presentation_families)
     mode = "same-d" if name.endswith("same-d") else "frontier"
     source = NeighbourhoodSource(parents, board_entries, mode=mode, name=name, **kwargs)
     source.rebuild_report = report

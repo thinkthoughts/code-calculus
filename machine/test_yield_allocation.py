@@ -24,7 +24,7 @@ ADVANCE = (90, 4, 10, 6)     # fewer qubits: a strict advance
 class _StubSearch(FrontierSearch):
     """Replays ``candidate["outcome"] = (status, point)`` as the evaluation."""
 
-    def evaluate(self, candidate):
+    def evaluate(self, candidate, deadline=None):
         stats = self.stats[candidate["source"]]
         status, point = candidate["outcome"]
         stats["evaluated"] += 1

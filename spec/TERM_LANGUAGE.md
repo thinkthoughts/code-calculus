@@ -526,3 +526,56 @@ $m\triangleright e$), and contexts (§8). Gate 1 is ratified. Gates 2–6 were
 ratified on 2026-11-19 and Gate 7 is ratified on 2026-11-26 for `stdCSS-3`
 ([`GATES.md`](GATES.md)); all
 of them are out of this artifact's scope.
+
+## 10. Sorts on line `stdStab-1`
+
+§1–§9 are the term language of line `stdCSS`. Line `stdStab-1`
+([`VERSIONING.md`](VERSIONING.md) §4.3) reads every production of §1–§2
+unchanged as a production on the **CSS sort**, and adds the **stabilizer
+sort** ([`STATE_MODEL.md`](STATE_MODEL.md) §7). Every production carries a
+sort signature. All productions of §1–§2 are CSS → CSS. The line adds:
+
+| Production | Signature | Taxonomy |
+| --- | --- | --- |
+| $m ::= \mathrm{sdouble}$ | stabilizer → CSS | `X-SYMPLECTIC-DOUBLE` |
+| $m ::= \mathrm{shalve}(\pi)$ | CSS → stabilizer | `X-SYMPLECTIC-HALVE` |
+| $m_1 ; m_2$ | the source sort of $m_1$ to the target sort of $m_2$, when the target of $m_1$ is the source of $m_2$ | `C-SEQUENCE`, read across sorts |
+| $m ::= \mathrm{sskip}$ | stabilizer → stabilizer | `C-SKIP`, on the stabilizer sort |
+| $m ::= \mathrm{sdelete}_r$ | stabilizer → stabilizer | `C-DELETE-CHECK`, on the stabilizer sort |
+| $m ::= \mathrm{sadd}(x; z)$ | stabilizer → stabilizer | `C-ADD-CHECK`, on the stabilizer sort |
+| $e ::= T \mid e_1 \oplus e_2$ | stabilizer-sort expressions | `C-DIRECT-SUM`, on the stabilizer sort |
+
+The last four rows are the stabilizer-sort kernel, admitted at
+`transition-defined` by the maintainer decision of 2026-12-11, recorded in the decision log. In $\mathrm{sadd}(x; z)$, $x$ and $z$ are the $X$ and $Z$ supports
+of the added Pauli pair; a support that is not a list of labels is malformed.
+
+The halving data $\pi$ is an ordered list of pairs of qubit labels
+([`OPERATIONAL_SEMANTICS.md`](OPERATIONAL_SEMANTICS.md) §2, *Cross-sort
+rules*). A $\pi$ that is not a list of pairs of labels is malformed; one whose
+paired order is not a permutation of $Q$, or that does not exchange the
+sector spans, is inapplicable.
+
+- **No implicit coercion.** A command whose source sort is not the sort of the
+  state it is applied to is malformed, as a state in command position is (§4).
+  A CSS command applied to a stabilizer-sort state is malformed, not
+  inapplicable; so is `sdouble` applied to a CSS state and `shalve` applied to
+  a stabilizer-sort state.
+- **The embedding is not a command.** $\iota$ is the embedding relation of
+  [`VERSIONING.md`](VERSIONING.md) §4.3 and nothing else: no production
+  denotes it, and no term evaluates by it.
+- **Sector-distance claims about the stabilizer sort are malformed.** $d_X$
+  and $d_Z$ are not properties of a stabilizer-sort state
+  ([`STATE_MODEL.md`](STATE_MODEL.md) §7.4). A judgment that states either of
+  them about a stabilizer-sort state is rejected as malformed; it is not
+  `false`, `not derivable`, `unavailable` or `not yet defined`.
+- **Entering and leaving the stabilizer sort.** A stabilizer-sort state is
+  entered from the CSS sort only by `shalve` and left for it only by
+  `sdouble`. The stabilizer-sort kernel stays on the stabilizer sort; once
+  admitted it is the only stabilizer → stabilizer production. A typed command
+  relates a state of its source sort only to a state of its target sort, and
+  typing of $m_1 ; m_2$ is associative (Lean `xeval_typed`,
+  `xtyped_xseq_assoc`, `StabilizerKernel.lean`).
+
+Conservativity over the CSS fragment (E0, [`VERSIONING.md`](VERSIONING.md)
+§4.3) is the statement that a term built from §1–§2 productions and `;` reads
+on line `stdStab-1` exactly as on `stdCSS-3`.

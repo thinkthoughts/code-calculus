@@ -396,7 +396,11 @@ class BoardTests(unittest.TestCase):
         ranks = [order[r["collision_risk"]] for r in ranked]
         self.assertEqual(ranks, sorted(ranks))
         self.assertEqual(set(ranks), {0, 1, 2})
-        self.assertEqual((ranked[0]["n"], ranked[0]["k"]), (7, 2))
+        # The (7, 5) puncture leads here too: since T2 (admitted 2026-12-11)
+        # its upper endpoint carries from the parent's [2, 2], so its point
+        # (7, 5, 2) is read, and the board does not hold it (risk 0).
+        self.assertEqual((ranked[0]["n"], ranked[0]["k"]), (7, 5))
+        self.assertEqual(ranked[0]["collision_risk"], 0.0)
         improving = sum(record[f]["improving"] for f in MOVE_FAMILIES)
         enumerated = sum(record[f]["enumerated"] for f in MOVE_FAMILIES)
         self.assertGreater(improving, 0)

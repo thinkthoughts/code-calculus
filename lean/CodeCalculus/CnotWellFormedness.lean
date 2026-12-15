@@ -3,12 +3,12 @@ import CodeCalculus.ExactPeel
 /-!
 # Derived output well-formedness for `C-COLUMN-CNOT`
 
-`Eval.cnotSwap` takes `EncodingWellFormed s'` as a premise. This module
-proves it from the well-formedness of the parent and the invertibility
-premise `cnotMatrix_ok` (`spec/OPERATIONAL_SEMANTICS.md` §4.42):
-`wf_cnotSwapState`, with the introduction lemma `eval_cnotSwap_of_wf`. The
-rule keeps its premise. `eval_cnotSwap_k` (`ExpandedSoundness.lean`) uses
-`wf_cnotSwapState` and not the premise.
+`Eval.cnotSwap` has no output well-formedness premise (decided 2026-12-11).
+This module proves the child well formed from the well-formedness of the
+parent and the invertibility premise `cnotMatrix_ok`
+(`spec/OPERATIONAL_SEMANTICS.md` §4.42): `wf_cnotSwapState`, with the
+introduction lemma `eval_cnotSwap_of_wf`. `eval_cnotSwap_k`
+(`ExpandedSoundness.lean`) uses `wf_cnotSwapState`.
 
 The proof is linear algebra over `F₂` on lists. A vector of length `n` is
 read through its entries, a sum over `i < n` is `xsum`, and the three facts
@@ -562,23 +562,21 @@ theorem wf_cnotSwapState (s : CodeState) (U : List (List Bool)) (hwf : EncodingW
       vecMulMat_inv s.Q.length _ _ M' (rowVector_length s.Q a) hM'] at hinv'
     exact hinv'
 
-/-- The output well-formedness premise of `Eval.cnotSwap` is discharged by
-    the well-formedness of the parent and the invertibility premise. -/
-theorem eval_cnotSwap_of_wf (s : CodeState) (U : List (List Bool)) (hwf : EncodingWellFormed s)
+/-- An invertible matrix evaluates. `Eval.cnotSwap` has no output
+    well-formedness premise (2026-12-11); the child's well-formedness is
+    `wf_cnotSwapState`. The parent hypothesis is kept so the statement is
+    unchanged for its callers. -/
+theorem eval_cnotSwap_of_wf (s : CodeState) (U : List (List Bool)) (_hwf : EncodingWellFormed s)
     (hok : cnotMatrix_ok U s.Q.length) : Eval (Command.cnotSwap U) s (cnotSwapState s U) :=
-  Eval.cnotSwap hok rfl (wf_cnotSwapState s U hwf hok)
+  Eval.cnotSwap hok rfl
 
 /-- What this gives for `E-DECOUPLE`, which evaluates through
     `extend ; cnotSwap`: once the extension step has a derivation, the column
-    step needs only the invertibility premise. The well-formedness of the
-    extension's child is still the premise of `Eval.extend`. -/
+    step needs only the invertibility premise. -/
 theorem eval_extend_cnotSwap_of_extend {delta : List Nat} {adds : List (Sector × List Nat)}
     {U : List (List Bool)} {s t : CodeState} (hext : Eval (Command.extend delta adds) s t)
     (hok : cnotMatrix_ok U t.Q.length) :
-    Eval (Command.seq (Command.extend delta adds) (Command.cnotSwap U)) s (cnotSwapState t U) := by
-  have hwf : EncodingWellFormed t := by
-    cases hext with
-    | extend _ _ hwf _ => exact hwf
-  exact Eval.seq hext (eval_cnotSwap_of_wf t U hwf hok)
+    Eval (Command.seq (Command.extend delta adds) (Command.cnotSwap U)) s (cnotSwapState t U) :=
+  Eval.seq hext (Eval.cnotSwap hok rfl)
 
 end CodeCalculus

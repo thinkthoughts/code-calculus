@@ -311,7 +311,8 @@ def run_case(rng, state, lower_seed=0, upper_slack=0, coverage=None):
             else:
                 child_exact, _w = pauli_distance(child)
                 _note_input(coverage, "SYM-DELETE-CHECK", ledger)
-                out = ledger.propagate({"op": "SYM-DELETE-CHECK"}, child)
+                out = ledger.propagate({"op": "SYM-DELETE-CHECK", "row_id": row.id},
+                                       child, parent_state=state)
                 reasons = _check_full(out, child_exact) + _check_decide(out, child_exact)
                 if reasons:
                     violation("SYM-DELETE-CHECK", reasons)
@@ -536,7 +537,7 @@ def run_fixture(record):
             reasons += _check_css_ledger(out, css_exact)
             interval = out.full.as_json()
         else:
-            out = ledger.propagate(op, child)
+            out = ledger.propagate(op, child, parent_state=state)
             reasons += _check_full(out, child_exact)
             interval = out.full.as_json()
         expected_interval = expected.get("interval")

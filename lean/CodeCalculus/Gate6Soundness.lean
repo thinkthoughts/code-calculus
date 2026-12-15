@@ -30,9 +30,11 @@ proved twice:
 - `propagateCmd_monotone` (§9.4) is the monotone half for the widened
   transports; `propagateGate6_monotone` is the monotone half for the §4.32
   transformers, reusing it on the kernel cases.
-- `wf_of_eval` (`WellFormedness.lean`) carries the Gate 6 well-formedness
-  cells through the premise their transitions carry; this module adds no
-  well-formedness statement.
+- The child's well-formedness enters `gate6_interval_soundness` as the
+  hypothesis `EvalPreservesWF`, because the per-rule derivations sit later
+  in the import order; `evalPreservesWF` (`EvalWellFormedness.lean`) proves
+  it, and `gate6_interval_soundness_exact` there discharges it. This module
+  adds no well-formedness statement.
 - `hadamardLedger` (`Judgment.lean`) is the swap transformer of §4.32 and is
   used as such here.
 - `E-GLUE` has no unary grammar production and no `Eval` constructor on
@@ -411,7 +413,7 @@ theorem glue_lower_le (δ : CodeState → ExactDist)
       cases h with
       | seq h1 h2 =>
           obtain ⟨hf1, hx1, hz1⟩ := hadd σ sup _ _ hwf h1
-          obtain ⟨hf2, hx2, hz2⟩ := ih (wf_of_eval_all h1 hwf) h2
+          obtain ⟨hf2, hx2, hz2⟩ := ih (wf_of_eval_addStab h1 hwf) h2
           exact ⟨leOpt_trans hf1 hf2, leOpt_trans hx1 hx2, leOpt_trans hz1 hz2⟩
 
 /-- `E-GLUE`: `glueLedger` is sound (§4.32). The glued code is the direct
@@ -501,6 +503,7 @@ theorem gate6_interval_soundness
        else leOpt (predOpt (δ s).x) (δ s').x))
   (hextend : ∀ adds s s', EncodingWellFormed s → Eval (Command.extend [] adds) s s' →
       leOpt (δ s).full (δ s').full ∧ leOpt (δ s).x (δ s').x ∧ leOpt (δ s).z (δ s').z)
+  (hpres : EvalPreservesWF)
   (H : Hyp)
   : ∀ (L : DistanceLedger) (s s' : CodeState) (m : Command),
       EncodingWellFormed s →
@@ -509,7 +512,7 @@ theorem gate6_interval_soundness
       LedgerSound (δ s) L →
       LedgerSound (δ s') (propagateGate6K m s s' L H) := by
   intro L s s' m hwf hEval hH hSound
-  have hwf' : EncodingWellFormed s' := wf_of_eval_all hEval hwf
+  have hwf' : EncodingWellFormed s' := hpres _ _ _ hEval hwf
   by_cases hk : stateK s' = 0
   · obtain ⟨hf, hx, hz⟩ := hk0 s' hwf' hk
     have hprop : propagateGate6K m s s' L H = infinityLedger := by
@@ -526,7 +529,7 @@ theorem gate6_interval_soundness
         propagateGate6 m s s' L H = propagateCmd m s s' L H →
         LedgerSound (δ s') (propagateGate6 m s s' L H) := by
       intro m hEval hH heq
-      have h := priced_interval_soundness δ hmin hk0 hdelete hadd hgraft H L s s' m
+      have h := priced_interval_soundness δ hmin hk0 hdelete hadd hgraft hpres H L s s' m
         hwf hEval hH hSound
       have hK : propagateCmdK m s s' L H = propagateCmd m s s' L H := by
         simp [propagateCmdK, hk]
@@ -549,8 +552,8 @@ theorem gate6_interval_soundness
         | nil =>
             have hs : s' = s := by
               cases hEval with
-              | hadamard _ hs' _ => exact hs'
-              | hadamardSplit hsub _ _ _ _ _ => exact absurd hsub.1 (by simp)
+              | hadamard _ hs' => exact hs'
+              | hadamardSplit hsub _ _ _ => exact absurd hsub.1 (by simp)
             show LedgerSound (δ s') L
             rw [hs]
             exact hSound
@@ -642,6 +645,7 @@ theorem gate6_interval_soundness_seq
        else leOpt (predOpt (δ s).x) (δ s').x))
   (hextend : ∀ adds s s', EncodingWellFormed s → Eval (Command.extend [] adds) s s' →
       leOpt (δ s).full (δ s').full ∧ leOpt (δ s).x (δ s').x ∧ leOpt (δ s).z (δ s').z)
+  (hpres : EvalPreservesWF)
   (H : Hyp)
   {s t u : CodeState} {m1 m2 : Command}
   (hwf : EncodingWellFormed s)
@@ -650,9 +654,9 @@ theorem gate6_interval_soundness_seq
   (L : DistanceLedger) (hL : LedgerSound (δ s) L) :
   LedgerSound (δ u) (propagateGate6K m2 t u (propagateGate6K m1 s t L H) H) := by
   have hstep1 := gate6_interval_soundness δ hmin hk0 hdelete hadd hgraft hrebase hhadamard
-    hsplit hpeel hextend H L s t m1 hwf h1 hH1 hL
+    hsplit hpeel hextend hpres H L s t m1 hwf h1 hH1 hL
   exact gate6_interval_soundness δ hmin hk0 hdelete hadd hgraft hrebase hhadamard hsplit hpeel
-    hextend H (propagateGate6K m1 s t L H) t u m2 (wf_of_eval_all h1 hwf) h2 hH2 hstep1
+    hextend hpres H (propagateGate6K m1 s t L H) t u m2 (hpres _ _ _ h1 hwf) h2 hH2 hstep1
 
 /-! ## Monotonicity (§8.4(2), §9.4) and the comparison with the widened reset -/
 
@@ -1005,9 +1009,9 @@ theorem hadamard_transformer_sound_exact {T : List Nat} {s s' : CodeState} (hT :
     (L : DistanceLedger) (hL : LedgerSound (exactDist s) L) :
     LedgerSound (exactDist s') (hadamardLedger L) := by
   cases h with
-  | hadamardSplit hsub _ _ _ _ _ =>
+  | hadamardSplit hsub _ _ _ =>
       exact absurd hp (not_coversQ_of_properSubset hsub)
-  | hadamard _ hs' _ =>
+  | hadamard _ hs' =>
       subst hs'
       cases T with
       | nil => exact absurd rfl hT

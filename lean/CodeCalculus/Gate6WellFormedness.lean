@@ -4,10 +4,10 @@ import CodeCalculus.Gate6Soundness
 /-!
 # Derived output well-formedness for `E-LOCAL-HADAMARD`, `E-PUNCTURE`, and `E-PEEL`
 
-The rules `Eval.hadamard`, `Eval.puncture`, and `Eval.peel` take
-`EncodingWellFormed s'` as a premise. This module proves that premise from
-the well-formedness of the parent and the other premises of each rule,
-so that on a well-formed parent it is redundant:
+The rules `Eval.hadamard`, `Eval.puncture`, and `Eval.peel` have no output
+well-formedness premise (decided 2026-12-11). This module proves the child
+well formed from the well-formedness of the parent and the other premises of
+each rule:
 
 * `wf_swapState`, `wf_hadamardState`: the sector exchange and the identity
   (`spec/OPERATIONAL_SEMANTICS.md` §4.27(a)).
@@ -16,9 +16,11 @@ so that on a well-formed parent it is redundant:
   used: a well-formed parent has no opposite-sector row equal to `{q}`,
   because that row would have odd overlap with the peeled row.
 
-The rules keep their premise. The introduction lemmas `eval_hadamard_of_wf`,
-`eval_puncture_of_wf`, and `eval_peel_of_wf` discharge it, as
-`eval_rebase_of_wf` does for `P-REBASE`. `Eval.extend` is not covered here.
+The introduction lemmas `eval_hadamard_of_wf`, `eval_puncture_of_wf`, and
+`eval_peel_of_wf` keep their earlier statements, as `eval_rebase_of_wf` does
+for `P-REBASE`. `Eval.extend` is covered in `ExtendWellFormedness.lean`, and
+`wf_of_eval_all` (`EvalWellFormedness.lean`) lifts the lemmas to every
+command.
 
 The module also states the skip identities of §4.6 as `Eval` equivalences.
 -/
@@ -159,11 +161,12 @@ theorem wf_hadamardState (s : CodeState) (T : List Nat) (hwf : EncodingWellForme
   | true => exact hwf
   | false => exact wf_swapState s hwf
 
-/-- The output well-formedness premise of `Eval.hadamard` is discharged by
-    the well-formedness of the parent. -/
-theorem eval_hadamard_of_wf (s : CodeState) (T : List Nat) (hwf : EncodingWellFormed s)
+/-- `Eval.hadamard` has no output well-formedness premise (2026-12-11); the
+    child's well-formedness is `wf_hadamardState`. The parent hypothesis is
+    kept so the statement is unchanged for its callers. -/
+theorem eval_hadamard_of_wf (s : CodeState) (T : List Nat) (_hwf : EncodingWellFormed s)
     (hT : T.Perm s.Q ∨ T = []) : Eval (Command.hadamard T) s (hadamardState s T) :=
-  Eval.hadamard hT rfl (wf_hadamardState s T hwf)
+  Eval.hadamard hT rfl
 
 /-! ## Deleting one qubit position -/
 
@@ -334,11 +337,12 @@ theorem wf_punctureState (s : CodeState) (q : Nat) (hwf : EncodingWellFormed s) 
     intro w hw
     exact (qfree_of_mem_puncture (List.mem_filter.mp hw).1).2
 
-/-- The output well-formedness premise of `Eval.puncture` is discharged by
-    the well-formedness of the parent. -/
-theorem eval_puncture_of_wf (s : CodeState) (q : Nat) (hwf : EncodingWellFormed s)
+/-- `Eval.puncture` has no output well-formedness premise (2026-12-11); the
+    child's well-formedness is `wf_punctureState`. The parent hypothesis is
+    kept so the statement is unchanged for its callers. -/
+theorem eval_puncture_of_wf (s : CodeState) (q : Nat) (_hwf : EncodingWellFormed s)
     (hq : q ∈ s.Q) : Eval (Command.puncture q) s (punctureState s q) :=
-  Eval.puncture hq rfl (wf_punctureState s q hwf hq)
+  Eval.puncture hq rfl
 
 /-! ## `E-PEEL` -/
 
@@ -492,17 +496,15 @@ theorem wf_peelState {s : CodeState} {q : Nat} {τ : Sector} {r : Row} {Q1 Q2 : 
     rw [← hzeq]
     exact inSpanRows_of_sublist s.Q (List.Sublist.filter _ List.filter_sublist) z hz
 
-/-- The output well-formedness premise of `Eval.peel` is discharged by the
-    well-formedness of the parent and the rule's other premises. -/
+/-- `Eval.peel` has no output well-formedness premise (2026-12-11); the
+    child's well-formedness is `wf_peelState`. The parent hypothesis is kept
+    so the statement is unchanged for its callers. -/
 theorem eval_peel_of_wf (s : CodeState) (q : Nat) (τ : Sector) (r_id : Nat)
-    (hwf : EncodingWellFormed s) (hq : q ∈ s.Q)
+    (_hwf : EncodingWellFormed s) (hq : q ∈ s.Q)
     (hrow : ∃ row, row ∈ s.rows ∧ row.id = r_id ∧ row.sector = τ ∧ row.support.contains q)
     (hlen1 : (touchingRows s τ q).length = 1)
     (hno : ¬ ∃ row ∈ s.rows, row.sector = oppositeSector τ ∧ row.support = [q]) :
-    Eval (Command.peel q τ r_id) s (peelState s q r_id) := by
-  refine Eval.peel hq hrow hlen1 hno rfl ?_
-  obtain ⟨row, hmem, rfl, hsec, hc⟩ := hrow
-  obtain ⟨Q1, Q2, heq, h1, h2⟩ := split_of_mem_nodup hq hwf.1
-  exact wf_peelState ⟨hwf, hmem, hsec, hc, touching_unique hmem hsec hc hlen1, heq, h1, h2⟩
+    Eval (Command.peel q τ r_id) s (peelState s q r_id) :=
+  Eval.peel hq hrow hlen1 hno rfl
 
 end CodeCalculus

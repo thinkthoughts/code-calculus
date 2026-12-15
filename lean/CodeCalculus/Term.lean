@@ -125,6 +125,12 @@ inductive StateExpr where
       code with Pauli generators `S` (sign-free, `x ‖ z` vectors on `n` qubits) under
       block Cliffords `U`, one symplectic `2b × 2b` matrix per block of `b` qubits. -/
   | cliffordImage : Nat → Nat → List (List (List Bool)) → List (List Bool) → StateExpr
+  /-- `L-LIFTED` with the subgroup argument: `lift_{G;H}(A, B)`, the group by
+      its multiplication table, the subgroup `H` by a list of generators, and
+      two matrices of group-algebra elements, the terms of `B` in `N_G(H)`
+      (`spec/OPERATIONAL_SEMANTICS.md` §2 card, *Coset inputs*, and §4.49). -/
+  | liftCoset : List (List Nat) → List Nat → List (List (List Nat)) →
+      List (List (List Nat)) → StateExpr
 
   deriving Repr, BEq, DecidableEq
 

@@ -18,7 +18,11 @@ The simple closure is:
 * raise the full-distance lower endpoint to the minimum of the sector lowers
   (``d >= min(d_X, d_Z)``);
 * lower the full-distance upper endpoint to the minimum of the sector uppers
-  (``d <= min(d_X, d_Z)``).
+  (``d <= min(d_X, d_Z)``);
+* lower a sector's upper endpoint to the full-distance upper endpoint when the
+  other sector's lower endpoint exceeds it (``L_Z > U_d`` forces
+  ``d_X <= U_d``; the clause of ``spec/JUDGMENT_LAYER.md`` §8.8 admitted
+  2026-12-11).
 
 That is the projection of the relation onto independent intervals.  It is not
 the full reduced product: the disjunctive information "at least one sector is
@@ -81,10 +85,17 @@ def close(full, sector_x, sector_z):
     full_lower = max(full_lower, min(x_lower, z_lower))
     full_upper = min(_upper(full.upper), _upper(sector_x.upper),
                      _upper(sector_z.upper))
+    x_upper = _upper(sector_x.upper)
+    z_upper = _upper(sector_z.upper)
+    if full_upper != INF:
+        if z_lower > full_upper:
+            x_upper = min(x_upper, full_upper)
+        if x_lower > full_upper:
+            z_upper = min(z_upper, full_upper)
     return (
         _interval(full_lower, full_upper),
-        _interval(x_lower, _upper(sector_x.upper)),
-        _interval(z_lower, _upper(sector_z.upper)),
+        _interval(x_lower, x_upper),
+        _interval(z_lower, z_upper),
     )
 
 

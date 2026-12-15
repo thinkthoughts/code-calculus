@@ -2,7 +2,7 @@
 
 Run with::
 
-    PYTHONPYCACHEPREFIX=/private/tmp/code-calculus-pycache python3 -m unittest machine.test_discovery_loop -v
+    python3 -m unittest machine.test_discovery_loop -v
 
 Fixtures are valid CSS codes (``four_qubit_state``: k = 1, d_X = d_Z = 2, the
 same code ``test_support_search`` uses).

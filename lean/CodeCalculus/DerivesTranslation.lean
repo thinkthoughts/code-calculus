@@ -228,12 +228,24 @@ theorem Derives.toExt {dMeasure : Field → CodeState → Nat} (dMeasure' : ExtM
       exact ExtDerives.instDeleteDZ i r s t hi hj hstep
   | instDeleteD i r s t hi hj hstep =>
       exact ExtDerives.instDeleteD i r s t hi hj hstep
+  | instDeleteW i r s t hi hj hstep =>
+      exact ExtDerives.instDeleteW i r s t hi hj hstep
+  | instDeleteR i r s t hi hj hstep =>
+      exact ExtDerives.instDeleteR i r s t hi hj hstep
+  | instDeleteKappa i r s t hi hj hstep =>
+      exact ExtDerives.instDeleteKappa i r s t hi hj hstep
   | instAddDX i sector support s t hi hj hstep =>
       exact ExtDerives.instAddDX i sector support s t hi hj hstep
   | instAddDZ i sector support s t hi hj hstep =>
       exact ExtDerives.instAddDZ i sector support s t hi hj hstep
   | instAddD i sector support s t hi hj hstep =>
       exact ExtDerives.instAddD i sector support s t hi hj hstep
+  | instAddW i sector support s t hi hj hstep =>
+      exact ExtDerives.instAddW i sector support s t hi hj hstep
+  | instAddR i sector support s t hi hj hstep =>
+      exact ExtDerives.instAddR i sector support s t hi hj hstep
+  | instAddKappa i sector support s t hi hj hstep =>
+      exact ExtDerives.instAddKappa i sector support s t hi hj hstep
   | transit_le_le x y z h1 h2 ih_h1 ih_h2 =>
       exact ExtDerives.transit_le_le _ _ _ ih_h1 ih_h2
   | transit_le_eq x y z h1 h2 ih_h1 ih_h2 =>

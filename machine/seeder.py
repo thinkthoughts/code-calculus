@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import itertools
 import random
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 from machine.constructors import ADMITTED_CONSTRUCTORS, construct
 from machine.intervals import DistanceLedger
@@ -927,14 +927,58 @@ def seed_discovery_loop(
     include_cells: bool = False,
     backend: Optional[str] = None,
     run_label: Optional[str] = None,
+    budget_scope: str = "per-parent",
+    allocation: str = "round-robin",
+    allocation_backend: Optional[str] = None,
+    feedback: bool = True,
+    observe_kwargs: Optional[Mapping[str, Any]] = None,
 ) -> List[dict]:
     """Seed ``machine.discovery_loop.discovery_step`` from admitted constructors.
 
-    ``budget`` is passed to ``discovery_step`` once per seeded parent, so the
-    total verifier budget scales linearly with the number of seeded parents.
-    """
-    from machine.discovery_loop import discovery_step
+    ``budget_scope`` says what ``budget`` counts:
 
+    * ``"per-parent"`` (the default): ``budget`` is passed to
+      ``discovery_step`` once per seeded parent, so the total verifier budget
+      scales linearly with the number of seeded parents. Each run's
+      ``step_result`` is that parent's ``StepResult``.
+    * ``"shared"``: ``budget`` is one verifier budget for the whole run.
+      Each parent's batch is planned and ordered by ``backend`` without
+      spending budget (``discovery_loop.prepare_batch``); parents are grouped
+      by constructor, interleaved inside a group, and the calls are split
+      across constructors by ``allocation`` (``"round-robin"``, an equal
+      share in constructor order, or ``"policy"``, where the
+      ``allocation_backend`` policy, default ``backend``, picks the
+      constructor of each call; ``discovery_loop.spend_shared_budget``).
+      Each run's ``step_result.candidates`` holds the steps taken for that
+      parent: its bound-decided candidates (no verifier call) and the
+      candidates that received a call, in call order; its ``decision`` is the
+      ordering decision with that outcome attached. Each run also carries
+      ``calls``, the global call numbers it received, and every run carries
+      the same ``budget_calls`` list (one record per call).
+      ``prepare_batch`` orders every parent's batch before any verifier call,
+      so before any outcome exists: under ``"shared"``, feedback can change
+      only which group (constructor) receives the next call, through
+      ``allocation="policy"``, never the order of the candidates within a
+      group.
+
+    With ``feedback`` (the default), every verification outcome is passed to
+    the policy through ``DecisionRouter.observe`` (``observe_outcome``, with
+    ``observe_kwargs``); a policy without ``observe_outcome`` is unaffected.
+    Search control only: no interval, ledger or verdict changes.
+    """
+    from machine.decision_router import attach_outcome
+    from machine.discovery_loop import (
+        CandidateStep,
+        StepResult,
+        discovery_step,
+        interleave_queues,
+        prepare_batch,
+        spend_shared_budget,
+        verify_queue_item,
+    )
+
+    if budget_scope not in ("per-parent", "shared"):
+        raise Malformed("budget_scope must be 'per-parent' or 'shared'")
     parents = seed_parents(
         constructors=constructors,
         seed=seed,
@@ -942,24 +986,77 @@ def seed_discovery_loop(
         include_cells=include_cells,
     )
     runs = []
+    if budget_scope == "per-parent":
+        for idx, parent in enumerate(parents):
+            step_result = discovery_step(
+                parent["state"],
+                parent["ledger"],
+                router,
+                target=target,
+                budget=budget,
+                verifier=verifier,
+                backend=backend,
+                step=idx,
+                run_label=run_label or f"seed-{seed}-{parent['constructor']}",
+                feedback=feedback,
+                observe_kwargs=observe_kwargs,
+            )
+            runs.append({
+                "constructor": parent["constructor"],
+                "n": parent["n"],
+                "k": parent["k"],
+                "parent": parent,
+                "step_result": step_result,
+            })
+        return runs
+
+    batches = []
     for idx, parent in enumerate(parents):
-        step_result = discovery_step(
-            parent["state"],
-            parent["ledger"],
-            router,
-            target=target,
-            budget=budget,
-            verifier=verifier,
-            backend=backend,
-            step=idx,
+        batch = prepare_batch(
+            parent["state"], parent["ledger"], router, target=target,
+            backend=backend, step=idx,
             run_label=run_label or f"seed-{seed}-{parent['constructor']}",
         )
+        batch["group"] = parent["constructor"]
+        batch["steps"] = [
+            CandidateStep(cand["id"], res["verdict"], "decided-by-bounds",
+                          verdict_after=res["verdict"],
+                          child_state=res["state"], child_ledger=res["ledger"])
+            for cand, res in batch["decided"]
+        ]
+        batches.append(batch)
+    order = []
+    for parent in parents:
+        if parent["constructor"] not in order:
+            order.append(parent["constructor"])
+    queues = interleave_queues(batches)
+    verify = verify_queue_item(verifier)
+    counter = itertools.count()
+
+    def run(batch, cand, result):
+        batch.setdefault("calls", []).append(next(counter))
+        return verify(batch, cand, result)
+
+    calls = spend_shared_budget(
+        queues, router, budget=budget, run=run,
+        allocation=allocation,
+        backend=allocation_backend if allocation_backend is not None else backend,
+        group_order=[g for g in order if g in queues],
+        feedback=feedback, observe_kwargs=observe_kwargs,
+    )
+    for parent, batch in zip(parents, batches):
+        decision = attach_outcome(batch["decision"], {
+            "candidates": [step.summary() for step in batch["steps"]],
+        })
         runs.append({
             "constructor": parent["constructor"],
             "n": parent["n"],
             "k": parent["k"],
             "parent": parent,
-            "step_result": step_result,
+            "step_result": StepResult(decision=decision, candidates=batch["steps"],
+                                      export=batch["export"]),
+            "calls": list(batch.get("calls", [])),
+            "budget_calls": calls,
         })
     return runs
 

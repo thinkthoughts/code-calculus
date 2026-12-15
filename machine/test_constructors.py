@@ -1494,6 +1494,80 @@ class CosetLiftTests(unittest.TestCase):
         with self.assertRaises(Malformed):
             lifted_product({"table": S3_TABLE}, self.A, self.B, 3)
 
+    def test_lean_typing_checks_accept_what_construct_accepts(self):
+        """The Lean checks of the coset production (CosetGroups.lean), transcribed:
+        `tableSubgroupTyped` (closure of {e} under right multiplication by the
+        generators, |G| rounds, containing e and closed under product and
+        inverse) and `tableNormalizes` (n^-1 h n and n h n^-1 in H for every
+        member h). `construct` checks n s n^-1 in H on the generators s only.
+        On every generator list of size at most two (which reaches every
+        subgroup of S3 and of D4) and every candidate term n, they accept the
+        same inputs."""
+        import itertools
+        from machine.constructors import construct
+
+        def table_from_perms(gens):
+            degree = len(gens[0])
+            seen = [tuple(range(degree))]
+            frontier = list(seen)
+            while frontier:
+                nxt = []
+                for p in frontier:
+                    for g in gens:
+                        q = tuple(p[g[x]] for x in range(degree))
+                        if q not in seen:
+                            seen.append(q)
+                            nxt.append(q)
+                frontier = nxt
+            elements = sorted(seen)
+            index = {p: i for i, p in enumerate(elements)}
+            return [[index[tuple(p[q[x]] for x in range(degree))] for q in elements]
+                    for p in elements]
+
+        d4 = table_from_perms([(1, 2, 3, 0), (0, 3, 2, 1)])
+        self.assertEqual(len(d4), 8)
+        for table in (S3_TABLE, d4):
+            order = len(table)
+            e = next(c for c in range(order)
+                     if all(table[c][g] == g == table[g][c] for g in range(order)))
+            inv = [next(h for h in range(order) if table[g][h] == e) for g in range(order)]
+
+            def lean_members(gens):
+                mem = [e]
+                for _ in range(order):
+                    mem = [g for g in range(order)
+                           if g in mem or any(table[h][s_] == g for h in mem for s_ in gens)]
+                return mem
+
+            def lean_subgroup_typed(gens):
+                mem = lean_members(gens)
+                return (all(s_ < order for s_ in gens) and e in mem
+                        and all(table[a][b] in mem for a in mem for b in mem)
+                        and all(inv[a] in mem for a in mem))
+
+            def lean_normalizes(gens, n):
+                mem = lean_members(gens)
+                return all(table[table[inv[n]][h]][n] in mem
+                           and table[table[n][h]][inv[n]] in mem for h in mem)
+
+            subgroups = set()
+            for size in range(3):
+                for gens in itertools.combinations(range(order), size):
+                    gens = list(gens)
+                    self.assertTrue(lean_subgroup_typed(gens))
+                    subgroups.add(frozenset(lean_members(gens)))
+                    for n in range(order):
+                        try:
+                            construct({"constructor": "L-LIFTED", "group": {"table": table},
+                                       "A": [[[0]]], "B": [[[n]]], "subgroup": gens})
+                            accepted = True
+                        except Malformed:
+                            accepted = False
+                        with self.subTest(order=order, gens=gens, n=n):
+                            self.assertEqual(accepted, lean_normalizes(gens, n))
+            # S3 has 6 subgroups and D4 has 10.
+            self.assertEqual(len(subgroups), {6: 6, 8: 10}[order])
+
     def test_construct_reads_the_subgroup_key(self):
         from machine.constructors import construct, lifted_product
         result = construct({"constructor": "L-LIFTED", "group": {"table": S3_TABLE},

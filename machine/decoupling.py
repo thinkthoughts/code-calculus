@@ -3,7 +3,7 @@
 Transcribed from ``spec/OPERATIONAL_SEMANTICS.md`` (``E-DECOUPLE`` card and
 section 4.57) after the dated maintainer decision of 2026-11-27
 that admitted the certificate-checked relation of
-``design/DECOUPLING_CONSTRUCTOR.md`` as a command production.
+``DECOUPLING_CONSTRUCTOR.md`` as a command production.
 
 The command reads the presented state ``C`` on a finite torus. Its typed
 argument is ``(L; q; A; gamma; T_X, T_Z)``:

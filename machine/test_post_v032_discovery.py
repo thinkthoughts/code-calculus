@@ -109,9 +109,12 @@ class OptInPlannerEnumerationTests(unittest.TestCase):
         default_ops = [r["operation"].get("op") for r in plan(qt.state, ledger, target=2)]
         self.assertNotIn("A-QUOTIENT", default_ops)
 
-        # Opt-in quotient_actions emits A-QUOTIENT.
+        # Opt-in quotient_actions emits A-QUOTIENT. Domination is off: since
+        # T1 (admitted 2026-12-11) the grafts certify target 2 and dominate the
+        # re-measure quotient.
         action = [qt.shift(0), qt.shift(2)]
-        with_q = plan(qt.state, ledger, target=2, quotient_actions=[action])
+        with_q = plan(qt.state, ledger, target=2, quotient_actions=[action],
+                      reduce_by_domination=False)
         q_cands = [r for r in with_q if r["operation"].get("op") == "A-QUOTIENT"]
         self.assertTrue(q_cands)
         self.assertEqual(q_cands[0]["n"], qt.state.n() // 2)
